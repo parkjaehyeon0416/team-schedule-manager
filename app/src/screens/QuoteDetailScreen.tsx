@@ -12,6 +12,7 @@ import LinearGradient from '../components/Gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import { getQuote, updateQuoteStatus, approveQuote, deleteQuote } from '../api/quoteApi';
 import type { Quote } from '../types/api';
 import { formatMoney } from '../utils/format';
@@ -103,7 +104,10 @@ export default function QuoteDetailScreen() {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="견적서 상세" />
-        <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+        {/* ★ v18.75 — 지워진 견적·인터넷 끊김이면 끝없는 로딩 대신 안내 */}
+        {loading
+          ? <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+          : <LoadFailed message="견적서를 불러오지 못했어요. 삭제된 견적서이거나 인터넷 연결이 끊겼을 수 있어요." onRetry={load} />}
       </View>
     );
   }

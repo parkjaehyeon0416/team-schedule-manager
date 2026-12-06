@@ -10,6 +10,7 @@ import AppHeader from '../components/AppHeader';
 import { getSites } from '../api/siteApi';
 import { getMyTeams } from '../api/teamApi';
 import type { Site, Team } from '../types/api';
+import { siteShortLabel } from '../utils/scheduleLocation';
 import { colors, radius, spacing } from '../theme/designTokens';
 
 const TABS = [
@@ -101,7 +102,8 @@ export default function SiteListScreen() {
             )
           }
           renderItem={({ item }) => {
-            const title = item.apt_name || item.address;
+            // ★ v18.75 — 동·호까지(같은 단지의 다른 호수가 "가상아파트"로 똑같이 보여 구분이 안 되던 것)
+            const title = siteShortLabel(item);
             const team = teams.find(t => t.id === item.team_id);
             const period = item.start_date
               ? `${dayjs(item.start_date).format('YYYY.MM.DD')}${item.end_date ? ` - ${dayjs(item.end_date).format('MM.DD')}` : ''}`

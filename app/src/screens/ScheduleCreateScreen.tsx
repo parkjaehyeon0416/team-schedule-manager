@@ -28,6 +28,7 @@ import AppHeader from '../components/AppHeader';
 import ModalBottomSafeArea, { MODAL_UNDER_SYSTEM_BARS } from '../components/ModalBottomSafeArea';
 import { FocusStatusBar } from '../components/FocusStatusBar';
 import { formatMoney, parseMoney } from '../utils/format';
+import { siteShortLabel } from '../utils/scheduleLocation';
 import type { TeamMember, WageSetting, WorkType, Site, Team } from '../types/api';
 import { colors, radius, spacing } from '../theme/designTokens';
 
@@ -309,7 +310,8 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
           <Pressable style={styles.inputWrap} onPress={() => setSitePickerVisible(true)}>
             <View style={styles.inputRow}>
               <Text style={selectedSite ? styles.inputText : styles.inputPlaceholder} numberOfLines={1}>
-                {selectedSite ? (selectedSite.apt_name || selectedSite.address) : '등록된 현장 선택 (선택)'}
+                {/* ★ v18.75 — 고른 현장의 동·호까지(같은 단지 다른 호수를 골라도 "가상아파트"만 보이던 것) */}
+                {selectedSite ? siteShortLabel(selectedSite) : '등록된 현장 선택 (선택)'}
               </Text>
               {selectedSite ? (
                 <Pressable onPress={() => setSelectedSite(null)} hitSlop={8}>

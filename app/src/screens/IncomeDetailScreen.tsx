@@ -11,6 +11,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import dayjs from 'dayjs';
 import { getScheduleById, deleteSchedule } from '../api/schedulesApi';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import type { Schedule } from '../types/api';
 import { formatMoney, formatWorkUnits } from '../utils/format';
 import { colors, radius, spacing } from '../theme/designTokens';
@@ -53,7 +54,10 @@ export default function IncomeDetailScreen() {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="수입 상세" />
-        <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+        {/* ★ v18.75 — 지워진 일정·인터넷 끊김이면 끝없는 로딩 대신 안내 */}
+        {loading
+          ? <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+          : <LoadFailed message="일정을 불러오지 못했어요. 삭제된 일정이거나 인터넷 연결이 끊겼을 수 있어요." onRetry={load} />}
       </View>
     );
   }

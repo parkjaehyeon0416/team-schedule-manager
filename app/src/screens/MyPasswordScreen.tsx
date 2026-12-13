@@ -1,7 +1,7 @@
 // ★ v18.63 — 처음 설정(SET)에 "본인 확인" 칸 추가(문자·이메일 인증번호 / 소셜 재로그인)
 // ★ v18.52 — 디자인 MY_PASSWORD_SET(A 이메일 있음 / B 이메일 없음) · MY_PASSWORD_CHANGE
 //   로그인 연결 관리의 이메일·비밀번호 [설정]/[변경]. 완료하면 연결 관리로 돌아가 토스트.
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, StyleSheet, ScrollView, Pressable, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -68,15 +68,21 @@ export default function MyPasswordScreen() {
   const [error, setError] = useState('');
   // ★ v18.63 — 처음 설정은 본인 확인 필요: 문자·이메일 인증번호(없으면 연결된 소셜로 다시 로그인)
   const [vm, setVm] = useState<WithdrawMethod | null>(null);
+  const [vmFail, setVmFail] = useState(false); // ★ v18.76 — 본인 확인 방법을 못 불러오면 끝없는 로딩 대신 다시 시도
   const [sentTo, setSentTo] = useState<WithdrawChannel | null>(null);
   const [code, setCode] = useState('');
   const [codeErr, setCodeErr] = useState('');
   const [sending, setSending] = useState(false);
   const [social, setSocial] = useState<{ provider: SocialProvider; token: string } | null>(null);
 
+  const loadVm = useCallback(() => {
+    setVmFail(false);
+    verifyPasswordSetup().then(setVm).catch(() => setVmFail(true));
+  }, []);
+
   useEffect(() => {
-    if (!isChange) verifyPasswordSetup().then(setVm).catch(() => setVm(null));
-  }, [isChange]);
+    if (!isChange) loadVm();
+  }, [isChange, loadVm]);
 
   const sendCode = async (ch: WithdrawChannel) => {
     setSending(true);
@@ -188,7 +194,13 @@ export default function MyPasswordScreen() {
           <View style={s.field}>
             <Text style={s.label}>본인 확인</Text>
             {!vm ? (
-              <ActivityIndicator color="#0A6CE0" style={{ alignSelf: 'flex-start' }} />
+              vmFail ? (
+                <Pressable onPress={loadVm} style={{ alignSelf: 'flex-start', paddingVertical: 2 }} accessibilityRole="button">
+                  <Text style={s.link}>본인 확인 방법을 불러오지 못했어요 · 다시 시도</Text>
+                </Pressable>
+              ) : (
+                <ActivityIndicator color="#0A6CE0" style={{ alignSelf: 'flex-start' }} />
+              )
             ) : vm.method === 'code' ? (
               <>
                 {!sentTo ? vm.channels.map(ch => (
@@ -214,7 +226,7 @@ export default function MyPasswordScreen() {
                       />
                     </View>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={s.help}>{sentTo.target}로 보냈어요 · {vm.minutes}분간 유효</Text>
+                      <Text style={s.help}>{sentTo.target}{sentTo.type === 'email' ? '으로' : '로'} 보냈어요 · {vm.minutes}분간 유효</Text>
                       <Pressable onPress={() => sendCode(sentTo)} disabled={sending} hitSlop={6}>
                         <Text style={s.link}>다시 받기</Text>
                       </Pressable>

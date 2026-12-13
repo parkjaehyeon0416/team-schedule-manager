@@ -1,6 +1,6 @@
 // ★ v18.51 — 디자인 AUTH_SIGNUP_DONE: 소셜 가입 완료 → "시작하기"를 눌러야 로그인 상태로 전환(홈)
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, BackHandler } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from '../components/Gradient';
 import { useRoute } from '@react-navigation/native';
@@ -13,6 +13,16 @@ export default function SocialSignupDoneScreen() {
   const { user, token, keepLoggedIn } = useRoute<any>().params;
   const insets = useSafeAreaInsets();
   const { setAuth } = useAuthStore();
+
+  // ★ v18.76 — 안드로이드 뒤로 버튼도 [시작하기]와 똑같이 로그인 상태로 전환.
+  //   (계정은 이미 만들어졌는데 '처음이신가요?' 화면으로 돌아가던 문제. gestureEnabled:false는 iOS 스와이프만 막음)
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setAuth(user, token, keepLoggedIn);
+      return true;
+    });
+    return () => sub.remove();
+  }, [user, token, keepLoggedIn, setAuth]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 52 }]}>

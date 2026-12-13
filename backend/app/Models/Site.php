@@ -81,6 +81,8 @@ class Site extends Model
      *   - 현장을 관리하는 사람(개인 현장 주인, 그 팀 팀장·부팀장): 언제나
      *   - 팀 현장: 지금 그 팀 팀원(팀을 나간 사람은 보기만)
      *   - 팀 없는 현장(팀장이 자기 개인 현장을 팀 일정에 붙인 경우): 그 팀 일정($via)의 지금 팀원
+     *     ★ v18.76 보안 — 현장 주인이 "지금" 그 팀 팀장일 때만. 예전엔 부팀장 개인 현장이 팀 일정에 붙어 있으면
+     *       팀원 사진이 그 현장에 계속 쌓여, 부팀장이 팀을 나가거나 내보내진 뒤에도 그 사진을 보고·지우고·옮길 수 있었음
      */
     public function canContributeBy($user, ?Schedule $via = null): bool
     {
@@ -91,7 +93,8 @@ class Site extends Model
             return $user->isMemberOf((int) $this->team_id);
         }
         return $via && $via->team_id && $user->isMemberOf((int) $via->team_id)
-            && (int) $via->site_id === (int) $this->id;
+            && (int) $via->site_id === (int) $this->id
+            && $this->owner_id && optional(User::find($this->owner_id))->isLeaderOf((int) $via->team_id);
     }
 
     /**

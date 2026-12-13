@@ -21,6 +21,9 @@ import { scheduleLocationLabel } from '../utils/scheduleLocation';
 const ICON_BG = ['#FFF1DE', '#DFF8F4', '#EFEAFF', '#E8F3FF'];
 const ICON_FG = ['#E07E00', '#0B9C8A', '#6B4FD8', '#0A6CE0'];
 
+// ★ v18.76 — 일정 1건의 수입 = 일당 × 공수 (서버 월 집계와 같은 식). 예전엔 일당만 써서 위 총 수입과 안 맞았음
+const scheduleIncome = (s: Schedule) => (Number(s.daily_wage) || 0) * (Number(s.work_units) || 0);
+
 export default function TaxMonthDetailScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -63,8 +66,8 @@ export default function TaxMonthDetailScreen() {
         </View>
 
         {schedules.length > 0 && (() => {
-          const dailyAmount = schedules.filter(s => s.employment_type !== 'freelance').reduce((sum, s) => sum + (Number(s.daily_wage) || 0), 0);
-          const freelanceAmount = schedules.filter(s => s.employment_type === 'freelance').reduce((sum, s) => sum + (Number(s.daily_wage) || 0), 0);
+          const dailyAmount = schedules.filter(s => s.employment_type !== 'freelance').reduce((sum, s) => sum + scheduleIncome(s), 0);
+          const freelanceAmount = schedules.filter(s => s.employment_type === 'freelance').reduce((sum, s) => sum + scheduleIncome(s), 0);
           const total = dailyAmount + freelanceAmount;
           const dailyPct = total > 0 ? Math.round((dailyAmount / total) * 100) : 0;
           return (
@@ -123,7 +126,7 @@ export default function TaxMonthDetailScreen() {
                     <Text style={styles.rowTitle} numberOfLines={1}>{siteLabel}</Text>
                     <Text style={styles.rowSub}>{s.date.slice(5).replace('-', '.')}</Text>
                   </View>
-                  <Text style={styles.rowAmount}>{formatMoney(s.daily_wage)}원</Text>
+                  <Text style={styles.rowAmount}>{formatMoney(scheduleIncome(s))}원</Text>
                 </Pressable>
               );
             })

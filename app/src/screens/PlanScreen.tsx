@@ -3,12 +3,13 @@
  * 출시 기념 무료 배너, 월/연 결제 탭, 무료 · 개인 프로 · 팀 · 팀+프로 카드(현재 내 요금제 표시).
  * 결제(앱스토어 구독)는 사업자 등록 후 열려서 지금은 "오픈 예정"(v18.53 무료 기간 종료일 없음). 내정보 "요금제", 잠금 안내 시트에서 진입.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Image } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from '../components/Gradient';
 import dayjs from 'dayjs';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import { getPlans } from '../api/planApi';
 import type { PlanInfo, PlanItem } from '../api/planApi';
 import { SegTabs, InfoNote } from '../components/TeamUi';
@@ -18,14 +19,22 @@ import { ICONS } from '../assets/icons';
 export default function PlanScreen() {
   const [info, setInfo] = useState<PlanInfo | null>(null);
   const [yearly, setYearly] = useState(false);
+  const [failed, setFailed] = useState(false); // ★ v18.76 — 못 불러오면 끝없는 로딩 대신 다시 시도 안내
 
-  useEffect(() => { getPlans().then(setInfo).catch(() => setInfo(null)); }, []);
+  const load = useCallback(() => {
+    setFailed(false);
+    getPlans().then(setInfo).catch(() => setFailed(true));
+  }, []);
+
+  useEffect(load, [load]);
 
   if (!info) {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="요금제" />
-        <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
+        {failed
+          ? <LoadFailed message="요금제 정보를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요." onRetry={load} />
+          : <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>}
       </View>
     );
   }

@@ -44,6 +44,8 @@ const ITEM_SIZE =
 //                 "🔗 짝 지정하기" 항목이 자동으로 추가됨
 //  onPress      : (선택) 사진 탭 시 호출 — 비교 보기 등 확장용
 //  emptyText    : 사진 없을 때 보여줄 문구 (카테고리별 다르게)
+//  markUnpaired : ★ v18.76 — 짝 없는 시공 후 사진에 '짝 없음' 배지를 붙일지 (기본 true).
+//                 짝 지을 시공 전 사진이 없으면 부모가 false로 넘겨 배지를 숨김
 // ─────────────────────────────────────────────────────────────────
 interface Props {
   photos: SiteFile[];
@@ -51,6 +53,7 @@ interface Props {
   onPairAssign?: (photo: SiteFile) => void; // ★ v11.1.1
   onPress?: (photo: SiteFile) => void;
   emptyText?: string;
+  markUnpaired?: boolean; // ★ v18.76
 }
 
 export default function PhotoGrid({
@@ -59,6 +62,7 @@ export default function PhotoGrid({
   onPairAssign, // ★ v11.1.1
   onPress,
   emptyText = '아직 등록된 사진이 없습니다',
+  markUnpaired = true,
 }: Props) {
   const [viewing, setViewing] = useState<SiteFile | null>(null);
   // ★ v18.68 — 크게 보기는 검은 화면이 상태바까지 덮어서 그동안만 밝은 아이콘(열기 전에 불러야 Modal 창에 적용됨)
@@ -156,8 +160,9 @@ export default function PhotoGrid({
 
         // ★ v11.1.1 — 짝 없음 배지 노출 조건
         //   시공 후 사진(after) + paired_with_id가 NULL일 때만
+        //   ★ v18.76 — 짝 지을 시공 전 사진이 있을 때만(markUnpaired)
         const showUnpairedBadge =
-          photo.photo_category === 'after' && photo.paired_with_id == null;
+          markUnpaired && photo.photo_category === 'after' && photo.paired_with_id == null;
 
         return (
           <TouchableOpacity
@@ -231,7 +236,7 @@ const styles = StyleSheet.create({
     right: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(211, 47, 47, 0.85)', // 빨간 톤 — 주의 환기
+    backgroundColor: 'rgba(0, 0, 0, 0.55)', // ★ v18.76 — 중립 톤(짝 없음은 오류가 아니라 안내). 예전엔 빨간색
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 10,

@@ -20,6 +20,7 @@ import { formatMoney } from '../utils/format';
 import LoadFailed from '../components/LoadFailed';
 import { siteUnitLabel } from '../utils/scheduleLocation';
 import { isMyIncomeSchedule } from '../utils/tax';
+import { siteDisplayStatus } from '../utils/siteStatus';
 import { useAuthStore } from '../store/authStore';
 import type { Site, Schedule, Team, Quote, PhotoListResponse } from '../types/api';
 import { colors, radius, spacing } from '../theme/designTokens';
@@ -109,7 +110,8 @@ export default function SiteDetailScreen() {
   const title = site.apt_name || site.address;
   // ★ v18.75 — 동·호 칸에 "상가 2층"처럼 적힌 값에 '동'이 또 붙던 것("상가 2층동")
   const subLine = [site.address, siteUnitLabel(site)].filter(Boolean).join(' ');
-  const statusInfo = STATUS_LABEL[site.status ?? 'scheduled'];
+  // ★ v18.76 — 날짜로 계산한 상태(직접 고른 진행중·완료는 그대로)
+  const statusInfo = STATUS_LABEL[siteDisplayStatus(site)];
   // ★ v18.75 — 수입 합계: 내가 투입된 일정만, 일당 × 공수(내 수입·세무 화면과 같은 식).
   //   예전엔 공수를 빼고(1.5공수도 하루치) 팀원만 나간 팀 일정까지 더해서 내 수입 화면과 금액이 달랐음
   const totalIncome = schedules

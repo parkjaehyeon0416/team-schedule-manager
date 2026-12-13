@@ -22,6 +22,7 @@ import { formatPhoneInput } from '../utils/phone';
 import { colors, radius, spacing } from '../theme/designTokens';
 import { isPlanLocked } from '../utils/planLock';
 import { siteShortLabel } from '../utils/scheduleLocation';
+import { useDiscardConfirm } from '../utils/useDiscardConfirm';
 
 interface LineForm {
   name: string;
@@ -59,6 +60,9 @@ export default function QuoteFormScreen() {
   );
   const [materials, setMaterials] = useState<UserMaterial[]>([]);
   const [saving, setSaving] = useState(false);
+
+  // ★ v18.76 — 입력한 내용이 있으면 나갈 때 확인(초기값은 모두 화면을 열 때 바로 채워지므로 ready는 처음부터)
+  const allowLeave = useDiscardConfirm({ clientName, clientContact, siteId, siteLabel, taxType, discount, memo, lines });
 
   useEffect(() => {
     getMaterials().then(setMaterials).catch(() => {});
@@ -112,10 +116,12 @@ export default function QuoteFormScreen() {
       };
       if (isEdit) {
         await updateQuote(editing!.id, payload);
+        allowLeave();
         if (thenPreview) navigation.replace('QuotePreview', { quoteId: editing!.id });
         else navigation.goBack();
       } else {
         const created = await createQuote(payload);
+        allowLeave();
         navigation.replace('QuoteDetail', { quoteId: created.id });
       }
     } catch (e: any) {

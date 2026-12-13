@@ -48,8 +48,12 @@ class AuthController extends Controller
     ];
 
     // ★ v18.67 로그인 실패 잠금 — 같은 이메일로 15분 안에 10번 틀리면 15분 잠금
+    // ★ 보안 점검(AUTHN-1) 이 잠금은 (계정, IP)별로 — 남이 한 IP에서 일부러 틀려도 주인은 다른 IP에서 로그인 가능
     private const LOGIN_MAX_FAILS    = 10;
     private const LOGIN_FAIL_MINUTES = 15;
+    // ★ 보안 점검(AUTHN-1) 계정 전체(모든 IP 합산) — 1시간 안에 50번 틀리면 15분 잠금(IP를 바꿔 가며 대입하는 것 방지)
+    private const LOGIN_ACCOUNT_MAX_FAILS    = 50;
+    private const LOGIN_ACCOUNT_FAIL_MINUTES = 60;
     // ★ v18.67 없는 계정일 때도 bcrypt 검사를 한 번 돌리려고 쓰는 가짜 해시(아무 비밀번호와도 안 맞음, cost 12 = 실제 해시와 같은 시간)
     private const DUMMY_HASH = '$2y$12$5V3w3eZY8JJSwqn3VC3K2eQxvE8.6KJ98CLRihwnhljbzsxgzGVma';
 
@@ -59,7 +63,7 @@ class AuthController extends Controller
     //   - 이메일: 출력 가능한 ASCII만(로컬 MySQL로 확인 — 이 범위에선 대소문자 말고 같게 보는 글자가 없음)
     //   - 휴대폰 번호(아이디·비밀번호 찾기): 숫자와 하이픈만. 조회·키는 숫자만 남긴 값으로
     //   (/D: 끝의 줄바꿈도 허용 안 함)
-    private const ASCII_EMAIL_RULE = 'regex:/^[\x21-\x7E]+$/D';
+    private const ASCII_EMAIL_RULE = 'regex:/^[\x21\x23-\x7E]+$/D';
     private const PHONE_INPUT_RULE = 'regex:/^[0-9-]{9,20}$/D'; // 앱은 숫자만 보냄(stripPhoneFormatting), 예전 하이픈 입력도 받음
     private const INPUT_MESSAGES = [
         'email.regex' => '이메일 주소는 영문으로 정확히 입력해주세요.',
@@ -296,15 +300,18 @@ class AuthController extends Controller
         $user = User::with('role')->where('email', $request->email)->first();
 
         // ★ v18.67 계정 단위 로그인 실패 잠금 — IP를 바꿔 가며 한 계정에 비밀번호를 대입하는 것 방지.
-        //   15분 안에 10번 틀리면 15분 잠금(IP 상관없음). 없는 이메일도 똑같이 세서 가입 여부가 안 드러남.
+        //   15분 안에 10번 틀리면 15분 잠금(★ AUTHN-1부터는 아래처럼 계정+IP별). 없는 이메일도 똑같이 세서 가입 여부가 안 드러남.
         //   잠금이 짧아서 남이 일부러 틀려도 주인이 오래 못 쓰게 되진 않음. 맞히면 횟수 초기화.
         //   (리뷰 반영) 키를 입력 문자열이 아니라 찾은 계정 id로 — 예전엔 악센트만 다른 이메일이 같은 계정을 찾으면서
         //   잠금은 따로 셌음(잠긴 뒤에도 다른 모양으로 계속 대입). 계정이 없을 때만 소문자로 맞춘 입력으로 셈.
         //   (위 ASCII 검사로 "같은 계정을 찾는 입력 = 소문자가 같은 입력"이라 두 방식이 갈라지지 않음)
+        // ★ 보안 점검(AUTHN-1) 예전엔 계정 하나에 잠금 하나라, 이메일만 아는 사람이 15분마다 10번 틀려서 주인을 계속 못 들어오게 할 수 있었음.
+        //   → 10번/15분 잠금은 (계정, IP)별로, 계정 전체는 훨씬 높은 기준(1시간 50번)으로 따로 셈. 둘 중 하나라도 잠겨 있으면 막음.
+        //   비밀번호 재설정(resetPassword)에 성공하면 계정 전체 잠금·그 IP 잠금이 풀림. 응답 문구·429는 예전과 같음.
         $who = $user ? 'user:' . $user->id : sha1(mb_strtolower(trim((string) $request->email)));
-        $failKey = "login_fail:{$who}";
-        $lockKey = "login_lock:{$who}";
-        if (($until = (int) Cache::get($lockKey, 0)) > time()) {
+        [$failKey, $lockKey, $failAllKey, $lockAllKey] = self::loginLockKeys($who, $request);
+        $until = max((int) Cache::get($lockKey, 0), (int) Cache::get($lockAllKey, 0));
+        if ($until > time()) {
             $min = max(1, (int) ceil(($until - time()) / 60));
             return ApiResponse::error("로그인을 여러 번 실패해서 잠시 막혔어요. {$min}분 뒤에 다시 시도해주세요.", ErrorCode::TOO_MANY_REQUESTS, 429);
         }
@@ -318,8 +325,15 @@ class AuthController extends Controller
                 Cache::forget($failKey);
                 Cache::put($lockKey, time() + self::LOGIN_FAIL_MINUTES * 60, now()->addMinutes(self::LOGIN_FAIL_MINUTES));
             }
+            // 계정 전체 횟수는 50번을 넘겨도 지우지 않음 — 처음 틀린 때부터 1시간 동안 남아서, 15분 잠금이 풀린 뒤
+            // 한 번만 더 틀려도 바로 다시 잠김(지우면 15분마다 50번씩, 시간당 약 200번까지 대입 가능했음)
+            Cache::add($failAllKey, 0, now()->addMinutes(self::LOGIN_ACCOUNT_FAIL_MINUTES));
+            if ((int) Cache::increment($failAllKey) >= self::LOGIN_ACCOUNT_MAX_FAILS) {
+                Cache::put($lockAllKey, time() + self::LOGIN_FAIL_MINUTES * 60, now()->addMinutes(self::LOGIN_FAIL_MINUTES));
+            }
             return ApiResponse::error('이메일 또는 비밀번호가 틀렸습니다.', 'ERR_AUTH_001', 401);
         }
+        // 맞히면 이 IP의 실패 횟수 초기화(계정 전체 횟수는 그대로 — 주인이 로그인할 때마다 여러 IP 대입 횟수가 리셋되지 않게)
         Cache::forget($failKey);
 
         // 4. ★ 플랫폼 접근 권한 검증
@@ -784,7 +798,28 @@ class AuthController extends Controller
         // 기존 로그인 세션(토큰) 전부 무효화
         $user->tokens()->delete();
 
+        // ★ 보안 점검(AUTHN-1) 문자 인증으로 본인임을 증명했으니 로그인 실패 잠금도 풀어 줌(계정 전체 + 지금 이 IP).
+        //   예전엔 재설정해도 잠금이 안 풀려서, 남이 일부러 틀려 걸어 둔 잠금을 주인이 풀 방법이 없었음.
+        foreach (self::loginLockKeys('user:' . $user->id, $request) as $key) {
+            Cache::forget($key);
+        }
+
         return ApiResponse::success(null, '비밀번호가 재설정되었습니다. 다시 로그인해주세요.');
+    }
+
+    /**
+     * ★ 보안 점검(AUTHN-1) 로그인 실패 잠금 키 — [이 IP 실패 횟수, 이 IP 잠금, 계정 전체 실패 횟수, 계정 전체 잠금]
+     *   $who: 'user:{id}'(있는 계정) 또는 소문자로 맞춘 이메일의 sha1(없는 계정). IP는 해시로만 남김.
+     */
+    private static function loginLockKeys(string $who, Request $request): array
+    {
+        $ipTag = sha1((string) $request->ip());
+        return [
+            "login_fail:{$who}:{$ipTag}",
+            "login_lock:{$who}:{$ipTag}",
+            "login_fail_all:{$who}",
+            "login_lock_all:{$who}",
+        ];
     }
 
     // ────────────────────────────────────

@@ -352,6 +352,8 @@ export interface ReportContext {
   area_m2: number | null;
   photo_counts: { before: number; during: number; after: number; other: number; total: number };
   usage: { used: number; limit: number | null };
+  // 현장 고객 칸("김지현 / 010-1234-5678" 같은 자유 입력). 보고서를 만들 수 있는 사람에게만, 옛 서버는 없음
+  customer?: string | null;
 }
 
 // ═══════════════════════════════════════════════════════════════

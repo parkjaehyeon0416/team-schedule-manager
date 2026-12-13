@@ -29,6 +29,7 @@ import ModalBottomSafeArea, { MODAL_UNDER_SYSTEM_BARS } from '../components/Moda
 import { FocusStatusBar } from '../components/FocusStatusBar';
 import { formatMoney, parseMoney } from '../utils/format';
 import { siteShortLabel } from '../utils/scheduleLocation';
+import { useDiscardConfirm } from '../utils/useDiscardConfirm';
 import type { TeamMember, WageSetting, WorkType, Site, Team } from '../types/api';
 import { colors, radius, spacing } from '../theme/designTokens';
 
@@ -71,7 +72,9 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
   const [timePickerTarget, setTimePickerTarget] = useState<'start' | 'end' | null>(null);
   const [workTypeId, setWorkTypeId] = useState<number | null>(null);
   const [dailyWage, setDailyWage] = useState(0);
-  const [workUnits, setWorkUnits] = useState(1.0);
+  // ★ v18.76 — 공수는 글자 그대로 들고 있음. 숫자로 바꿔 넣으면 '0.'이 '0'으로 돌아가 점이 지워져서
+  //   0.5를 치면 5가 되던 것(반공수 입력 불가). 저장할 때만 숫자로 바꿈
+  const [workUnitsText, setWorkUnitsText] = useState('1');
   const [memo, setMemo] = useState('');
   const [reminderTime, setReminderTime] = useState('day_before_20');
   const [reminderPickerVisible, setReminderPickerVisible] = useState(false);
@@ -93,6 +96,16 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
   const [baseWage, setBaseWage] = useState(0);
   const [saving, setSaving] = useState(false);
   const [loadingData, setLoadingData] = useState(isEditMode);
+  // ★ v18.76 — 기본 일급·수정 모드 값·미리 고른 현장을 다 채운 뒤에 true(이때 값을 기준으로 '바뀌었는지' 판단)
+  const [ready, setReady] = useState(false);
+
+  // ★ v18.76 — 작성 중 뒤로가기(헤더 ←·안드로이드 뒤로·iOS 시트 내림) 시 "작성을 그만둘까요?" 확인.
+  //   아래 로딩 중 조기 return보다 위에 있어야 함(훅 규칙)
+  const allowLeave = useDiscardConfirm({
+    isPersonal, teamId, title, siteId: selectedSite?.id ?? null, address, addressDetail,
+    date: dayjs(date).format('YYYY-MM-DD'), startTime, endTime, workTypeId, dailyWage, workUnitsText,
+    memo, reminderTime, district, areaM2, expenses, expensesMemo, selectedUserIds, employmentType, paymentStatus,
+  }, ready);
 
   useEffect(() => {
     const init = async () => {
@@ -130,7 +143,7 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
           setEndTime(data.end_time?.slice(0, 5) ?? '17:00');
           setWorkTypeId(data.work_type_id ?? null);
           setDailyWage(data.daily_wage ? parseFloat(data.daily_wage) : 0);
-          setWorkUnits(data.work_units ? parseFloat(data.work_units) : 1.0);
+          setWorkUnitsText(data.work_units ? String(parseFloat(data.work_units)) : '1');
           setMemo(data.memo ?? '');
           setReminderTime(data.reminder_time ?? 'day_before_20');
           setDistrict(data.district ?? '');
@@ -151,6 +164,7 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
         ]);
       } finally {
         setLoadingData(false);
+        setReady(true);
       }
     };
     init();
@@ -172,7 +186,7 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
     const matched = wageSettings.find(s => s.work_type_id === id);
     if (matched && parseFloat(matched.default_wage) > 0) {
       setDailyWage(parseFloat(matched.default_wage));
-      setWorkUnits(parseFloat(matched.default_work_units));
+      setWorkUnitsText(String(parseFloat(matched.default_work_units)));
     } else if (baseWage > 0) {
       setDailyWage(baseWage);
     }
@@ -190,6 +204,11 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
     }
     if (hasTeam && !isPersonal && !teamId) {
       Alert.alert('입력 오류', '팀 일정은 팀을 선택해야 합니다.');
+      return;
+    }
+    // ★ v18.76 — 끝이 시작보다 이른 건 다음 날 끝나는 야간 작업이라 그대로 두고, 같은 시각만 막음(근무시간 0)
+    if (startTime && endTime && startTime === endTime) {
+      Alert.alert('입력 오류', '끝나는 시간을 시작 시간과 다르게 골라주세요.');
       return;
     }
     setSaving(true);
@@ -210,7 +229,7 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
         address_detail: addressDetail.trim() || null,
         work_type_id: workTypeId,
         daily_wage: dailyWage > 0 ? dailyWage : null,
-        work_units: workUnits,
+        work_units: parseFloat(workUnitsText) || 0,
         expenses,
         expenses_memo: expensesMemo.trim() || null,
         employment_type: employmentType,
@@ -221,11 +240,13 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
 
       if (isEditMode && editingScheduleId) {
         await updateSchedule(editingScheduleId, payload);
+        allowLeave(); // 저장됐으니 나갈 때 확인 안 함
         // 수정 화면은 상세 위에 열려 있으므로 닫기만 하면 상세로 돌아감(상세는 포커스 시 재조회).
         //   navigate로 상세를 다시 쌓으면 뒤로가기 시 상세↔수정이 무한 반복됨.
         Alert.alert('수정 완료', '일정이 수정되었습니다.', [{ text: '확인', onPress: () => navigation.goBack() }]);
       } else {
         const created = await createSchedule(payload);
+        allowLeave(); // 저장됐으니 나갈 때 확인 안 함
         // 등록 화면을 상세로 교체 — 상세에서 뒤로가기 시 등록 화면이 아니라 진입 전 화면(홈/일정)으로 감
         Alert.alert('등록 완료', '일정이 등록되었습니다.', [{ text: '확인', onPress: () => navigation.replace('ScheduleDetail', { id: created.id }) }]);
       }
@@ -350,6 +371,10 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
               maxLength={100}
             />
           </View>
+          {/* ★ v18.76 — 사진은 현장별로 모여서 현장이나 주소 검색 없이 저장하면 일정에 사진을 못 올림 */}
+          {!selectedSite && !address && (
+            <Text style={styles.hint}>사진을 올리려면 현장을 고르거나 주소 검색으로 주소를 넣어 주세요.</Text>
+          )}
         </View>
 
         <View style={styles.field}>
@@ -413,7 +438,12 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
           <View style={[styles.field, { flex: 1 }]}>
             <Text style={styles.label}>공수</Text>
             <View style={styles.inputWrap}>
-              <TextInput style={styles.input} value={String(workUnits)} onChangeText={t => { const n = parseFloat(t); setWorkUnits(isNaN(n) ? 0 : n); }} keyboardType="decimal-pad" />
+              <TextInput
+                style={styles.input}
+                value={workUnitsText}
+                onChangeText={t => { const v = t.replace(',', '.'); if (/^\d{0,2}(\.\d?)?$/.test(v)) setWorkUnitsText(v); }}
+                keyboardType="decimal-pad"
+              />
             </View>
           </View>
           <View style={[styles.field, { flex: 1 }]}>

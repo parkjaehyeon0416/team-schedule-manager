@@ -3,8 +3,8 @@
  * 하단 탭 '홈' — 이번 달 수입 카드 + 메뉴 그리드 + 오늘의 일정 + 견적 현황 + 팀 활동
  */
 
-import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Image } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Image, AppState } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -28,7 +28,7 @@ import dayjs from 'dayjs';
 const MENU_ITEMS: { key: string; label: string; image?: IconKey; icon?: string; route: string }[] = [
   { key: 'schedule', label: '일정', image: 'schedule', route: 'Schedule' },
   { key: 'income', label: '내수입', image: 'income', route: 'IncomeList' },
-  { key: 'team', label: '팀관리', image: 'team', route: 'Team' },
+  { key: 'team', label: '팀관리', image: 'team', route: 'TeamList' },
   { key: 'quote', label: '견적서', image: 'quote', route: 'QuoteList' },
   { key: 'card', label: '내 명함', image: 'card', route: 'BusinessCard' },
   { key: 'tax', label: '세무 자료', image: 'tax', route: 'TaxSummary' },
@@ -60,8 +60,6 @@ export default function HomeDashboardScreen() {
   const [quoteCounts, setQuoteCounts] = useState<{ draft: number; sent: number; done: number } | null>(null);
 
   const now = new Date();
-  // ★ v18.66 — 휴대폰 시간(한국) 기준 날짜. 예전엔 toISOString(UTC)이라 새벽 0~9시엔 어제 일정이 '오늘의 일정'에 나왔음
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   // ★ v18.74 — 처음 불러오기가 끝나기 전엔 "일정이 없습니다"·"팀 활동 내역이 없습니다"를 띄우지 않음(잠깐 잘못 보이던 문제)
   const [loaded, setLoaded] = useState(false);
@@ -69,11 +67,15 @@ export default function HomeDashboardScreen() {
   // ★ v18.74 — 홈 요청 7개를 차례로(하나 끝나야 다음) 보내던 것을 한꺼번에 보냄 → 현장 모바일 데이터에서 홈이 늦게 뜨던 문제.
   //   하나가 실패해도 나머지는 그대로 보여 줌(전과 같음)
   const load = useCallback(async () => {
-    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    // ★ v18.76 — 날짜는 불러올 때마다 새로 계산. 예전엔 마지막 렌더 때 값이 남아, 밤새 뒤에 두었다 다시 열면 어제 기준으로 불러왔음
+    const n = new Date();
+    // ★ v18.66 — 휴대폰 시간(한국) 기준 날짜. 예전엔 toISOString(UTC)이라 새벽 0~9시엔 어제 일정이 '오늘의 일정'에 나왔음
+    const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    const prev = new Date(n.getFullYear(), n.getMonth() - 1, 1);
     const [sum, prevSum, list, quotes, notice, event, activities] = await Promise.allSettled([
-      getMonthlySummary(now.getFullYear(), now.getMonth() + 1),
+      getMonthlySummary(n.getFullYear(), n.getMonth() + 1),
       getMonthlySummary(prev.getFullYear(), prev.getMonth() + 1),
-      getSchedules(now.getFullYear(), now.getMonth() + 1),
+      getSchedules(n.getFullYear(), n.getMonth() + 1),
       getQuotes(),
       getLatestNotice(),
       getLatestEvent(),
@@ -96,14 +98,24 @@ export default function HomeDashboardScreen() {
     setLatestEvent(event.status === 'fulfilled' ? event.value : null);
     setTeamActivities(activities.status === 'fulfilled' ? activities.value : []);
     setLoaded(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [today]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load]),
   );
+
+  // ★ v18.76 — 앱이 다시 앞으로 올 때도(홈이 보이는 중이면) 새로 불러옴. 포커스 이벤트는 앱 복귀 때 안 생겨서
+  //   다음 날 아침 다시 열면 '오늘의 일정'·'이번 달 수입'이 어제 값으로 남아 있었음
+  useEffect(() => {
+    let prev = AppState.currentState;
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active' && prev !== 'active' && navigation.isFocused()) load();
+      prev = next;
+    });
+    return () => sub.remove();
+  }, [load, navigation]);
 
   const totalIncome = parseFloat(summary?.total_income || '0');
   const prevIncome = parseFloat(prevSummary?.total_income || '0');
@@ -291,7 +303,7 @@ export default function HomeDashboardScreen() {
 
       <View style={styles.sectionTitleRow}>
         <Text style={styles.sectionTitle}>팀 활동</Text>
-        <Pressable onPress={() => navigation.navigate('Team')} style={styles.sectionMoreRow}>
+        <Pressable onPress={() => navigation.navigate('TeamList')} style={styles.sectionMoreRow}>
           <Text style={styles.sectionMore}>팀 관리</Text>
           <Icon name="chevron-right" size={14} color={colors.textSecondary} />
         </Pressable>

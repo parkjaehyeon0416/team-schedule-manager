@@ -121,6 +121,17 @@ export default function ScheduleDetailScreen({ route }: any) {
   //   시공 후 사진을 1장만 고르면 예전처럼 짝(시공 전 사진) 선택 창을 띄우고,
   //   여러 장이면 짝 없이 올린 뒤 사진을 길게 눌러 짝을 지정하도록 안내함.
   const handlePhotoUpload = async () => {
+    // ★ v18.76 — 사진은 현장별로 모여서, 현장도 주소(주소 검색)도 없는 일정은 서버가 사진을 받지 않음.
+    //   예전엔 사진을 다 고른 뒤에야 '업로드 실패'가 떴음 → 갤러리를 열기 전에 먼저 안내
+    if (schedule && !schedule.site_id && !schedule.address) {
+      Alert.alert('현장 정보가 필요해요', '사진은 현장별로 모여요. 일정에 현장을 고르거나 주소 검색으로 주소를 먼저 넣어 주세요.', [
+        { text: '취소', style: 'cancel' },
+        ...(schedule.can_edit !== false
+          ? [{ text: '일정 수정', onPress: () => navigation.navigate('ScheduleCreate', { scheduleId: id }) }]
+          : []),
+      ]);
+      return;
+    }
     if (busyRef.current) return;
     busyRef.current = true;
     try {
@@ -257,6 +268,10 @@ export default function ScheduleDetailScreen({ route }: any) {
   const canCompare = pairedAfterCount > 0;
   const unpairedAfterCount = photos.after.filter(p => p.paired_with_id == null).length;
   const alreadyPairedBeforeIds = photos.after.filter(p => p.paired_with_id != null).map(p => p.paired_with_id as number);
+  // ★ v18.76 — 짝 없는 시공 후 사진은 오류가 아님(보고서·명함은 짝 없이도 씀). 짝 지을 시공 전 사진이 남아 있을 때만
+  //   중립 톤으로 안내 — 시공 전 사진이 없거나 전부 짝이 있으면 길게 눌러도 고를 게 없어서 안내·배지를 숨김
+  const pairableBeforeCount = photos.before.filter(b => !alreadyPairedBeforeIds.includes(b.id)).length;
+  const showPairHint = unpairedAfterCount > 0 && pairableBeforeCount > 0;
   const totalPhotos = photos.counts.before + photos.counts.during + photos.counts.after + photos.counts.other;
 
   // ★ v18.44 — 내 개인 일정이거나 그 팀의 팀장일 때만(서버가 판단해서 내려줌, 예전 서버면 항상 보임)
@@ -264,8 +279,17 @@ export default function ScheduleDetailScreen({ route }: any) {
   const titleText = schedule.title || schedule.work_type_relation?.name || schedule.memo || '일정';
   const siteLabel = scheduleLocationLabel(schedule);
   const fullAddress = scheduleAddress(schedule);
+  // ★ v18.76 — 근무시간은 분 단위로 "8시간 20분"(예전엔 '8.333333333333334시간').
+  //   끝이 시작보다 이르면 다음 날 끝나는 야간 작업으로 봄(예전엔 '-16시간')
+  const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  let workMinutes = schedule.start_time && schedule.end_time ? toMinutes(schedule.end_time) - toMinutes(schedule.start_time) : 0;
+  if (workMinutes < 0) workMinutes += 24 * 60;
+  const durationText = [
+    Math.floor(workMinutes / 60) ? `${Math.floor(workMinutes / 60)}시간` : '',
+    workMinutes % 60 ? `${workMinutes % 60}분` : '',
+  ].filter(Boolean).join(' ');
   const timeLabel = schedule.start_time && schedule.end_time
-    ? `${schedule.start_time.slice(0, 5)} - ${schedule.end_time.slice(0, 5)} (${dayjs(`2000-01-01T${schedule.end_time}`).diff(dayjs(`2000-01-01T${schedule.start_time}`), 'hour', true)}시간)`
+    ? `${schedule.start_time.slice(0, 5)} - ${schedule.end_time.slice(0, 5)}${workMinutes > 0 ? ` (${durationText})` : ''}`
     : null;
 
   return (
@@ -391,10 +415,10 @@ export default function ScheduleDetailScreen({ route }: any) {
           </View>
         </View>
 
-        {unpairedAfterCount > 0 && (
+        {showPairHint && (
           <View style={styles.unpairedNotice}>
-            <Icon name="information-outline" size={14} color={colors.danger} />
-            <Text style={styles.unpairedNoticeText}>짝 없는 시공 후 사진 {unpairedAfterCount}장은 비교 화면에 표시되지 않아요. 사진을 길게 눌러 짝을 지정할 수 있어요.</Text>
+            <Icon name="information-outline" size={14} color={colors.primaryDark} />
+            <Text style={styles.unpairedNoticeText}>짝을 지정하지 않은 시공 후 사진 {unpairedAfterCount}장은 비교 화면에 나오지 않아요. 사진을 길게 눌러 시공 전 사진과 짝을 지어 보세요.</Text>
           </View>
         )}
 
@@ -404,6 +428,7 @@ export default function ScheduleDetailScreen({ route }: any) {
             photos={photos[currentCategory]}
             onDelete={handlePhotoDelete}
             onPairAssign={handlePairAssign}
+            markUnpaired={pairableBeforeCount > 0}
             emptyText={CATEGORY_EMPTY_TEXT[currentCategory]}
           />
         </View>
@@ -470,7 +495,7 @@ const styles = StyleSheet.create({
   photoActionBtnText: { fontSize: 12, fontWeight: '700', color: colors.primaryDark },
   photoActionSpinner: { transform: [{ scale: 0.7 }] }, // ★ v18.66 — 28px 높이 버튼 안에 들어가게
   unpairedNotice: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
-  unpairedNoticeText: { flex: 1, fontSize: 12, color: colors.danger, lineHeight: 17 },
+  unpairedNoticeText: { flex: 1, fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
   photoCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderCard, borderRadius: radius.lg, padding: 12, gap: 8 },
 
   footerRow: { flexDirection: 'row', gap: 10, marginTop: 4 },

@@ -6,7 +6,7 @@ import type { ApiResponse } from '../types/api';
 
 // ★ v18.66 — 휴대폰 번호는 여기서 안 보냄(서버가 다른 번호면 거절) → changePhone()으로만 변경
 export interface UpdateProfilePayload {
-  kakao_talk_id?: string;
+  kakao_talk_id?: string | null; // ★ v18.76 — null이면 지움
   avatar_color?: string;
 }
 

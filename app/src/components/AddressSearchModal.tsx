@@ -3,7 +3,7 @@
 //   다음(카카오) 우편번호 서비스로 주소 검색 — 수기 입력 대신 API 검색으로 대체.
 //   무료, API 키 불필요. WebView로 위젯을 그대로 띄우고 postMessage로 결과 수신.
 // ═══════════════════════════════════════════════════════════════
-import React from 'react';
+import React, { useRef } from 'react';
 import { Modal, View, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { Text } from 'react-native-paper';
 import { WebView } from 'react-native-webview';
@@ -34,13 +34,25 @@ const POSTCODE_URL = `${SERVER_BASE_URL}/postcode.html`;
 
 export default function AddressSearchModal({ visible, onClose, onSelect }: Props) {
   const insets = useSafeAreaInsets();
+  const errorShown = useRef(false);
+
+  // ★ v18.76 — 인터넷이 끊기는 등으로 검색 페이지를 못 불러오면 개발용 원문(JSON) 대신 안내만 띄우고 닫음
+  const handleLoadError = () => {
+    if (errorShown.current) return; // 로드 오류와 HTTP 오류가 같이 와도 한 번만
+    errorShown.current = true;
+    Alert.alert('주소 검색을 불러오지 못했어요', '인터넷 연결을 확인한 뒤 다시 시도해 주세요.', [
+      { text: '확인', onPress: () => { errorShown.current = false; onClose(); } },
+    ]);
+  };
 
   const handleMessage = (event: { nativeEvent: { data: string } }) => {
     try {
       const data = JSON.parse(event.nativeEvent.data) as DaumAddressResult & { __debug?: boolean; msg?: string };
       if (data.__debug) {
-        // eslint-disable-next-line no-alert
-        Alert.alert('디버그', data.msg ?? '알 수 없는 에러');
+        // ★ v18.76 — 검색 페이지 안의 스크립트 오류는 사용자에게 '디버그' 알림으로 보이지 않게 로그만 남김
+        console.warn('postcode debug', data.msg);
+        // 단, 검색 위젯 스크립트를 못 불러온 경우(약한 인터넷 등)는 빈 화면만 남으니 같은 안내를 띄움
+        if (String(data.msg ?? '').startsWith('init failed')) handleLoadError();
         return;
       }
       onSelect(data);
@@ -62,8 +74,10 @@ export default function AddressSearchModal({ visible, onClose, onSelect }: Props
         <WebView
           source={{ uri: POSTCODE_URL }}
           onMessage={handleMessage}
-          onError={(e) => Alert.alert('WebView 로드 오류', JSON.stringify(e.nativeEvent))}
-          onHttpError={(e) => Alert.alert('WebView HTTP 오류', JSON.stringify(e.nativeEvent))}
+          onError={handleLoadError}
+          onHttpError={handleLoadError}
+          // 기본 오류 화면(영문 "Error loading page")과 브라우저 오류 페이지를 흰 화면으로 가림
+          renderError={() => <View style={styles.errorCover} />}
           style={styles.webview}
         />
       </View>
@@ -85,4 +99,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: '#222' },
   closeText: { fontSize: 14, color: '#2E75B6', fontWeight: '600' },
   webview: { flex: 1 },
+  errorCover: { ...StyleSheet.absoluteFill, backgroundColor: '#FFFFFF' },
 });

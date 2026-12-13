@@ -11,6 +11,7 @@ import { getSites } from '../api/siteApi';
 import { getMyTeams } from '../api/teamApi';
 import type { Site, Team } from '../types/api';
 import { siteShortLabel } from '../utils/scheduleLocation';
+import { siteDisplayStatus } from '../utils/siteStatus';
 import { colors, radius, spacing } from '../theme/designTokens';
 
 const TABS = [
@@ -45,7 +46,8 @@ export default function SiteListScreen() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sites.filter(s => {
-      if (tab !== 'all' && (s.status ?? 'scheduled') !== tab) return false;
+      // ★ v18.76 — 날짜로 계산한 상태로 거름(저장된 값은 늘 '예정'이라 진행중·완료 탭이 비던 것)
+      if (tab !== 'all' && siteDisplayStatus(s) !== tab) return false;
       if (!q) return true;
       return [s.apt_name, s.address, s.dong, s.ho].filter(Boolean).join(' ').toLowerCase().includes(q);
     });
@@ -109,7 +111,7 @@ export default function SiteListScreen() {
               ? `${dayjs(item.start_date).format('YYYY.MM.DD')}${item.end_date ? ` - ${dayjs(item.end_date).format('MM.DD')}` : ''}`
               : null;
             const sub2 = [item.address, team?.name].filter(Boolean).join(' · ');
-            const chip = STATUS_CHIP[item.status ?? 'scheduled'];
+            const chip = STATUS_CHIP[siteDisplayStatus(item)];
             return (
               <Pressable
                 style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}

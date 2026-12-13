@@ -48,6 +48,7 @@ export default function AppInfoScreen() {
   const [withdrawing, setWithdrawing] = useState(false);
   // ★ v18.63 — 본인 확인 방법: 비밀번호 / 문자·이메일 인증번호(비밀번호 없는 소셜 가입자) / 소셜 다시 로그인(둘 다 없는 경우)
   const [wm, setWm] = useState<WithdrawMethod | null>(null);
+  const [wmFail, setWmFail] = useState(false); // ★ v18.76 — 본인 확인 방법을 못 불러옴(인터넷·요청 제한) → 다시 시도
   const [sentTo, setSentTo] = useState<WithdrawChannel | null>(null); // 인증번호를 보낸 곳
   const [sending, setSending] = useState(false);
   const codeSent = !!sentTo;
@@ -85,12 +86,18 @@ export default function AppInfoScreen() {
     }
   };
 
+  // ★ v18.76 — 실패하면 '비밀번호'로 가정하지 않음(비밀번호 없는 소셜 가입자가 비밀번호 칸에 막혔음) → 실패 안내 + 다시 시도
+  const loadWithdrawMethod = () => {
+    setWm(null);
+    setWmFail(false);
+    requestWithdraw().then(setWm).catch(() => setWmFail(true));
+  };
+
   const openWithdraw = () => {
     setPassword('');
     setSentTo(null);
-    setWm(null);
     setWithdrawVisible(true);
-    requestWithdraw().then(setWm).catch(() => setWm({ method: 'password', channels: [], providers: [], minutes: 3 }));
+    loadWithdrawMethod();
   };
 
   const sendCode = async (ch: WithdrawChannel) => {
@@ -234,11 +241,18 @@ export default function AppInfoScreen() {
               {!wm ? '' : wm.method === 'password'
                 ? '계속하려면 비밀번호를 입력해주세요.'
                 : wm.method === 'code'
-                  ? (sentTo ? `${sentTo.target}로 보낸 인증번호 6자리를 입력해주세요. (${wm.minutes}분간 유효)` : '본인 확인을 위해 인증번호를 받을 곳을 골라주세요.')
+                  ? (sentTo ? `${sentTo.target}${sentTo.type === 'email' ? '으로' : '로'} 보낸 인증번호 6자리를 입력해주세요. (${wm.minutes}분간 유효)` : '본인 확인을 위해 인증번호를 받을 곳을 골라주세요.')
                   : '본인 확인을 위해 연결된 계정으로 다시 로그인해주세요.'}
             </Text>
 
-            {!wm && <ActivityIndicator color={colors.primary} style={{ paddingVertical: spacing.md }} />}
+            {!wm && (wmFail ? (
+              <>
+                <Text style={styles.modalDesc}>본인 확인 방법을 불러오지 못했어요. 잠시 후 다시 시도해주세요.</Text>
+                <TouchableOpacity style={styles.modalOutlineBtn} onPress={loadWithdrawMethod}>
+                  <Text style={styles.modalOutlineText}>다시 시도</Text>
+                </TouchableOpacity>
+              </>
+            ) : <ActivityIndicator color={colors.primary} style={{ paddingVertical: spacing.md }} />)}
 
             {wm?.method === 'code' && !codeSent && wm.channels.map(ch => (
               <TouchableOpacity key={ch.type} style={styles.modalOutlineBtn} onPress={() => sendCode(ch)} disabled={sending}>

@@ -3,8 +3,8 @@
  * 홈 / 일정 / 등록(+) / 알림 / 내정보
  */
 
-import React, { useCallback } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect } from 'react';
+import { View, StyleSheet, AppState } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useFocusEffect } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -35,6 +35,15 @@ export default function BottomTabNavigator() {
   const unreadCount = useNotificationStore(s => s.unreadCount);
   const refreshUnread = useNotificationStore(s => s.refreshUnread);
   useFocusEffect(useCallback(() => { refreshUnread(); }, [refreshUnread]));
+  // ★ v18.76 — 앱이 다시 앞으로 올 때도 배지 갱신(포커스 이벤트는 앱 복귀 때 안 생김)
+  useEffect(() => {
+    let prev = AppState.currentState;
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active' && prev !== 'active') refreshUnread();
+      prev = next;
+    });
+    return () => sub.remove();
+  }, [refreshUnread]);
 
   return (
     <Tab.Navigator

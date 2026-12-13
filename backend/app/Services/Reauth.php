@@ -30,7 +30,9 @@ class Reauth
         }
         // 메일 발송 설정(.env MAIL_MAILER=smtp 등)이 돼 있을 때만 이메일 선택지를 보여줌.
         //   log/array면 실제 메일이 안 나가는데 앱엔 "보냈어요"가 떠서 사용자가 기다리기만 하게 됨.
-        if ($user->email && !str_ends_with($user->email, '@social.local') && self::mailReady()) {
+        // ★ v18.76 보안 — 줄바꿈·공백·따옴표가 섞인 주소는 메일 서버 명령을 끼워 넣을 수 있어 메일 선택지에서 뺌(문자·소셜 확인으로 넘어감)
+        if ($user->email && !str_ends_with($user->email, '@social.local')
+            && preg_match('/^[\x21\x23-\x7E]+$/D', $user->email) && self::mailReady()) {
             $ch['email'] = self::maskEmail($user->email);
         }
         return $ch;

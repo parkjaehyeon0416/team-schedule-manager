@@ -81,7 +81,8 @@ export default function QuoteListScreen() {
               <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
             ) : (
               <View style={styles.emptyBox}>
-                <Text style={styles.emptyText}>해당 상태의 견적서가 없어요.</Text>
+                {/* ★ v18.76 — '전체' 탭은 필터가 아니라 아직 하나도 없는 것 */}
+                <Text style={styles.emptyText}>{tab === 'all' ? '아직 작성한 견적서가 없어요.' : '해당 상태의 견적서가 없어요.'}</Text>
                 <Pressable onPress={() => navigation.navigate('QuoteCreate')}>
                   <Text style={styles.emptyLink}>+ 견적서 작성</Text>
                 </Pressable>

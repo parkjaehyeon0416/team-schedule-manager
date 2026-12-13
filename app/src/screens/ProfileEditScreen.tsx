@@ -35,10 +35,13 @@ export default function ProfileEditScreen() {
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  // ★ v18.76 — 명함을 불러온 뒤에만 빈 칸을 null(지움)로 보냄. 못 불러왔을 때 지우면 기존 명함 값이 날아감
+  const [cardLoaded, setCardLoaded] = useState(false);
 
   useEffect(() => {
     getMyBusinessCard()
       .then(card => {
+        setCardLoaded(true);
         if (card) {
           setServiceArea(card.service_area ?? '');
           setYearsExperience(card.years_experience ? String(card.years_experience) : '');
@@ -80,17 +83,19 @@ export default function ProfileEditScreen() {
     setSaving(true);
     try {
       // ★ v18.66 — 휴대폰 번호는 여기서 안 보냄(본인 확인 + 문자 인증 거치는 [변경] 화면에서만 바뀜)
+      // ★ v18.76 — 지운 칸은 null로 보냄(예전엔 undefined라 키가 빠져 서버 값이 그대로 남았음 — PUT은 보낸 키만 바꿈)
       const updated = await updateProfile({
-        kakao_talk_id: kakaoTalkId.trim() || undefined,
+        kakao_talk_id: kakaoTalkId.trim() || null,
       });
       await updateUser(updated);
+      const cleared = cardLoaded ? null : undefined; // 명함을 못 불러왔으면 빈 칸은 안 보냄(기존 값 유지)
       await saveBusinessCard({
         display_name: user.name,
         contact_phone: stripPhoneFormatting(user.phone ?? '') || undefined,
-        service_area: serviceArea.trim() || undefined,
-        years_experience: yearsExperience ? Number(yearsExperience) : undefined,
-        specialty: selectedTypes.length > 0 ? selectedTypes.join(',') : undefined,
-        tagline: tagline.trim() || undefined,
+        service_area: serviceArea.trim() || cleared,
+        years_experience: yearsExperience ? Number(yearsExperience) : cleared,
+        specialty: selectedTypes.length > 0 ? selectedTypes.join(',') : cleared,
+        tagline: tagline.trim() || cleared,
       });
       Alert.alert('완료', '프로필이 저장되었습니다.', [{ text: '확인', onPress: () => navigation.goBack() }]);
     } catch (e: any) {

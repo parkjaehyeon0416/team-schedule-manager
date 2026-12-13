@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getSites, createSite } from '../api/siteApi';
 import type { Site } from '../types/api';
+import { siteUnitLabel } from '../utils/scheduleLocation';
 import AddressSearchModal, {
   DaumAddressResult,
 } from './AddressSearchModal';
@@ -122,9 +123,8 @@ export default function SitePickerModal({ visible, onClose, onSelect, teamId = n
                 </Text>
                 {(site.apt_name || site.dong || site.ho) && (
                   <Text style={styles.siteSub} numberOfLines={1}>
-                    {[site.apt_name, site.dong && `${site.dong}동`, site.ho && `${site.ho}호`]
-                      .filter(Boolean)
-                      .join(' ')}
+                    {/* ★ v18.76 — 동·호는 다른 화면과 같은 규칙(siteUnitLabel). 예전엔 '상가 2층동'처럼 무조건 '동'을 붙였음 */}
+                    {[site.apt_name, siteUnitLabel(site)].filter(Boolean).join(' ')}
                   </Text>
                 )}
               </TouchableOpacity>

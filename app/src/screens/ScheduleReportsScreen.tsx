@@ -30,6 +30,20 @@ function daysLeft(r: SiteReport): number {
   return ms <= 0 ? 0 : Math.max(1, Math.ceil(ms / 86400000));
 }
 
+/** 현장 고객 칸("김지현 / 010-1234-5678" 자유 입력)을 고객명·연락처로 나눔. 전화번호 모양이 없으면 전부 고객명 */
+function splitCustomer(raw?: string | null): { name: string; contact: string } {
+  const t = (raw ?? '').trim();
+  const m = t.match(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/);
+  if (!m) return { name: t, contact: '' };
+  const name = t.replace(m[0], ' ')
+    .replace(/☎/g, ' ')
+    .replace(/\(\s*\)|\[\s*\]/g, ' ') // 번호를 괄호 안에 적은 경우 빈 괄호 제거
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s/,·|:-]+|[\s/,·|:-]+$/g, '')
+    .trim();
+  return { name, contact: m[0] };
+}
+
 export default function ScheduleReportsScreen({ route }: any) {
   const { scheduleId } = route.params;
   const navigation = useNavigation<any>();
@@ -48,6 +62,8 @@ export default function ScheduleReportsScreen({ route }: any) {
   const [clientName, setClientName] = useState('');
   const [clientContact, setClientContact] = useState('');
   const [greeting, setGreeting] = useState('');
+  // 고객명·연락처는 처음 한 번만 미리 채움(화면에 돌아올 때 다시 불러와도 사용자가 고친 값을 덮지 않게)
+  const prefilled = useRef(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -60,6 +76,16 @@ export default function ScheduleReportsScreen({ route }: any) {
       const data = await getReportsWithContext(scheduleId);
       setReports(data.reports);
       setCtx(data.context);
+      if (!prefilled.current && data.context?.has_site) {
+        prefilled.current = true;
+        // 같은 일정의 최근 보고서 고객 정보를 먼저, 없으면 현장 고객 칸을 나눠서
+        const last = (data.reports ?? []).find(r => r.client_name || r.client_contact);
+        const c = last
+          ? { name: last.client_name ?? '', contact: last.client_contact ?? '' }
+          : splitCustomer(data.context.customer);
+        setClientName(prev => prev || c.name);
+        setClientContact(prev => prev || c.contact);
+      }
     } catch (e: any) {
       Alert.alert('조회 실패', e?.response?.data?.message || '보고서 목록을 불러오지 못했어요.');
     } finally {
@@ -90,8 +116,7 @@ export default function ScheduleReportsScreen({ route }: any) {
         greeting_message: greeting.trim() || undefined,
       });
       setTitle('');
-      setClientName('');
-      setClientContact('');
+      // 고객명·연락처는 그대로 둠(같은 일정이면 고객도 같음)
       setGreeting('');
       showToast('PDF 보고서를 만들었어요');
       await load();

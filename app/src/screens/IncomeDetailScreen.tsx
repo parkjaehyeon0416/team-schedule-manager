@@ -99,12 +99,18 @@ export default function IncomeDetailScreen() {
         <View style={styles.infoCard}>
           <Text style={styles.sectionTitle}>작업 정보</Text>
           <View style={styles.infoRow}><Text style={styles.infoLabel}>일자</Text><Text style={styles.infoValue}>{dayjs(schedule.date).format('YYYY년 M월 D일 (ddd)')}</Text></View>
-          {!!siteLabel && (
+          {/* ★ v18.76 — 현장 등록 없이 주소만 넣은 일정은 열 현장이 없어서 링크 없이 주소만(일정 상세와 같게) */}
+          {!!siteLabel && (schedule.site_id ? (
             <Pressable style={styles.infoRow} onPress={() => navigation.navigate('SiteDetail', { siteId: schedule.site_id })}>
               <Text style={styles.infoLabel}>현장</Text>
               <Text style={[styles.infoValue, styles.infoLink]}>{siteLabel} ›</Text>
             </Pressable>
-          )}
+          ) : (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>현장</Text>
+              <Text style={styles.infoValue}>{siteLabel}</Text>
+            </View>
+          ))}
           <View style={styles.infoRow}><Text style={styles.infoLabel}>공정</Text><Text style={styles.infoValue}>{schedule.work_type_relation?.name ?? schedule.work_type ?? '-'}</Text></View>
           <View style={styles.infoRow}><Text style={styles.infoLabel}>공수</Text><Text style={styles.infoValue}>{formatWorkUnits(schedule.work_units)}공수</Text></View>
           {!!schedule.area_m2 && (

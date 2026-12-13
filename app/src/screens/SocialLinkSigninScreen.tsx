@@ -1,7 +1,7 @@
 // ★ v18.51 — 디자인 SOCIAL_LINK_SIGNIN: "이미 계정이 있어요" → 쓰던 방법으로 로그인하면 들어온 소셜 계정이 자동 연결.
 //   완료 상태(SOCIAL_LINK_SIGNIN_DONE)는 같은 화면에서 보여주고 "홈으로"를 눌러야 로그인 상태로 전환.
-import React, { useRef, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, Image, Pressable, Alert } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, ScrollView, Image, Pressable, Alert, BackHandler } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,6 +75,18 @@ export default function SocialLinkSigninScreen() {
   };
 
   const goHome = () => done && setAuth(done.user, done.token, params.keepLoggedIn ?? true);
+
+  // ★ v18.76 — 연결 완료 상태에선 안드로이드 뒤로 버튼도 [홈으로]와 똑같이 로그인 상태로 전환
+  //   (로그인 안 된 채로 '처음이신가요?' 화면으로 돌아가던 문제)
+  useEffect(() => {
+    if (!done) return;
+    navigation.setOptions({ gestureEnabled: false }); // 아이폰 밀어서 뒤로가기도 막음
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setAuth(done.user, done.token, params.keepLoggedIn ?? true);
+      return true;
+    });
+    return () => sub.remove();
+  }, [done, navigation, params.keepLoggedIn, setAuth]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>

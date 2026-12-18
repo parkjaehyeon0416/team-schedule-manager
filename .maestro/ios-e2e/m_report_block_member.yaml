@@ -7,10 +7,7 @@ appId: com.workmatekr.app
 name: m_report_block_member
 ---
 - runFlow: common/ensure-home.yaml
-- tapOn: "팀관리"
-- extendedWaitUntil:
-    visible: "내 팀 1"
-    timeout: 20000
+- runFlow: common/open-team-list.yaml
 - tapOn: ".*${TEAM_NAME}.*"
 - extendedWaitUntil:
     visible: "팀원 3"

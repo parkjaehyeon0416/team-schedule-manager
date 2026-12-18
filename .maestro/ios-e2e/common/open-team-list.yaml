@@ -1,0 +1,21 @@
+# ★ v18.78 — 홈 › 팀관리 → "내 팀 1"(팀 목록). 앱을 막 켠 직후엔 홈이 아직 그려지는 중이라 첫 탭이 먹지 않을 때가 있어서
+#   (12-18 점검 l 실패: 탭은 됐는데 홈 그대로) 안 넘어가면 한 번 더 누름
+appId: com.workmatekr.app
+---
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "팀관리"
+- extendedWaitUntil:
+    visible: "내 팀 1"
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "내 팀 1"
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn: "팀관리"
+- extendedWaitUntil:
+    visible: "내 팀 1"
+    timeout: 20000

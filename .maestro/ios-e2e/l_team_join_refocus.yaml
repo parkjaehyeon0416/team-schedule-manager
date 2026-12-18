@@ -5,10 +5,7 @@ appId: com.workmatekr.app
 name: l_team_join_refocus
 ---
 - runFlow: common/ensure-home.yaml
-- tapOn: "팀관리"
-- extendedWaitUntil:
-    visible: "내 팀 1"
-    timeout: 20000
+- runFlow: common/open-team-list.yaml
 - tapOn: ".*코드로 참여.*"
 - extendedWaitUntil:
     visible: "초대 코드 입력"

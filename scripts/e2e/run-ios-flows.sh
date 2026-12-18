@@ -65,6 +65,20 @@ run_flow() {
       -e TEAM_NAME="$TEAM_NAME" \
       --test-output-dir "$dir/out" \
       "$FLOWS/$name.yaml") > "$dir/maestro.log" 2>&1 || rc=$?
+  # ★ v18.78 — 드라이버 연결 시간 초과(앱 단계 시작 전 실패)는 앱 문제가 아니라 한 번만 다시(12-18 첫 흐름 e가 이걸로 실패)
+  if [ "$rc" -ne 0 ] && grep -q "iOS driver not ready in time" "$dir/maestro.log"; then
+    echo "[retry] $name: driver not ready — 드라이버 정리 후 다시"
+    mv "$dir/maestro.log" "$dir/maestro-try1.log"
+    pkill -f maestro-driver > /dev/null 2>&1 || true
+    sleep 15
+    rc=0
+    (cd "$dir" && maestro --device "$DEV" test \
+        -e LEADER_EMAIL="$LEADER_EMAIL" -e LEADER_PW="$LEADER_PW" \
+        -e SIGNUP_EMAIL="$SIGNUP_EMAIL" -e SIGNUP_PW="$SIGNUP_PW" -e SIGNUP_PHONE="$SIGNUP_PHONE" \
+        -e TEAM_NAME="$TEAM_NAME" \
+        --test-output-dir "$dir/out" \
+        "$FLOWS/$name.yaml") > "$dir/maestro.log" 2>&1 || rc=$?
+  fi
   tail -60 "$dir/maestro.log"
   if [ "$rc" -ne 0 ]; then
     # 실패 지점 화면·화면 구조(선택자 고칠 때 씀)

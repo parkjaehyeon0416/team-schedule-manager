@@ -14,3 +14,8 @@ appId: com.workmatekr.app
 - extendedWaitUntil:
     visible: "팀관리"
     timeout: 30000
+# ★ v18.78 — 홈 내용(이번 달 수입)까지 그려진 뒤 다음 단계로(막 켠 직후 탭이 먹지 않던 일)
+- extendedWaitUntil:
+    visible: "이번 달 수입.*"
+    timeout: 15000
+    optional: true

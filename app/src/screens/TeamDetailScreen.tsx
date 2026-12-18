@@ -3,9 +3,11 @@
  * 메뉴 타일(팀 공지 · 정산표[팀장] · 현장 앨범 · 근태 현황[팀장·부팀장]) + 탭(팀 정보 / 팀원 / 팀 일정 / 활동).
  * 팀원을 누르면 연락하기 시트, 팀장은 거기서 부팀장 지정/해제. 팀 나가기는 오른쪽 위 ⋯ 메뉴.
  * ★ v18.68 — 팀장은 시트에서 "팀에서 내보내기"(TEAM_DETAIL_MEMBER_MENU / _KICK / _KICKED).
+ * ★ v18.78 — 시트에 신고하기 · 차단하기 / 차단 해제(팀장·부팀장·팀원 모두, 나 자신은 제외), 목록에 '차단함' 표시
+ *   (TEAM_DETAIL_MEMBER_MENU · _MEMBER_MENU_MEMBER · _REPORT_USER · _BLOCK · _BLOCKED). 신고 시트 · 차단 확인 창은 ModerationUi 공통.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator, ScrollView, Image, Linking, Modal, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator, ScrollView, Image, Linking, Modal, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -27,6 +29,8 @@ import { scheduleLocationLabel } from '../utils/scheduleLocation';
 import { Avatar, RoleTag, SegTabs, BottomSheet, ROLE_COLORS, stableNameId } from '../components/TeamUi';
 import { isPlanLocked } from '../utils/planLock';
 import { formatPhoneInput } from '../utils/phone';
+import { unblockUser } from '../api/moderationApi';
+import { ReportSheet, BlockConfirmDialog, MENU_ICONS, MODAL_SWAP_DELAY } from '../components/ModerationUi';
 
 dayjs.extend(relativeTime);
 
@@ -54,12 +58,20 @@ export default function TeamDetailScreen() {
   const [kick, setKick] = useState<TeamMember | null>(null); // 내보내기 확인 대상(닫히는 동안에도 이름 유지)
   const [kickOpen, setKickOpen] = useState(false);
   const [kicking, setKicking] = useState(false);
+  // ★ v18.78 — 신고 · 차단 대상(내보내기처럼 닫히는 동안에도 이름이 남게 대상과 열림을 따로 둠)
+  const [rep, setRep] = useState<TeamMember | null>(null);
+  const [repOpen, setRepOpen] = useState(false);
+  const [blk, setBlk] = useState<TeamMember | null>(null);
+  const [blkOpen, setBlkOpen] = useState(false);
+  const unblocking = useRef(false); // 차단 해제 연타 막기
+  const { height: winH } = useWindowDimensions();
+  const tabRef = useRef(1); // 지금 탭(비동기 완료 시점에 활동 탭을 보고 있는지) — openTab에서만 바뀜
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const kickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null); // 시트를 닫고 다음 창(내보내기 · 신고 · 차단)을 띄울 때
 
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    if (kickTimer.current) clearTimeout(kickTimer.current);
+    if (swapTimer.current) clearTimeout(swapTimer.current);
   }, []);
 
   const showToast = (t: string) => {
@@ -85,11 +97,20 @@ export default function TeamDetailScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  // ★ v18.78 — 활동 목록 요청 번호: 차단·해제로 다시 받을 때 그 전에 나간 요청이 늦게 와서
+  //   (차단한 사람 활동이 들어 있는) 옛 목록으로 덮어쓰지 않게, 마지막 요청의 응답만 반영
+  const actSeq = useRef(0);
+  const fetchActivities = () => {
+    const seq = ++actSeq.current;
+    getTeamActivities(teamId, 20)
+      .then(a => { if (seq === actSeq.current) setActivities(a); })
+      .catch(() => { if (seq === actSeq.current) setActivities([]); });
+  };
+
   const openTab = (i: number) => {
     setTab(i);
-    if (i === 3 && activities === null) {
-      getTeamActivities(teamId, 20).then(setActivities).catch(() => setActivities([]));
-    }
+    tabRef.current = i;
+    if (i === 3 && activities === null) fetchActivities();
   };
 
   const handleLeave = () => {
@@ -126,15 +147,63 @@ export default function TeamDetailScreen() {
     }
   };
 
+  // 시트(Modal)가 닫히는 도중 다른 Modal을 바로 띄우면 iOS에서 안 뜰 수 있어 닫힘 애니메이션 뒤에 띄움
+  // (iOS 슬라이드 닫힘은 300~500ms라 여유 있게 500ms, Android는 Dialog 방식이라 320ms — MODAL_SWAP_DELAY)
+  const openAfterSheet = (open: () => void) => {
+    if (swapTimer.current) clearTimeout(swapTimer.current);
+    swapTimer.current = setTimeout(open, MODAL_SWAP_DELAY);
+  };
+
   // ★ v18.68 — 팀원 내보내기: 시트를 닫고 확인 대화상자를 띄움
   const askKick = () => {
     if (!pick) return;
     const target = pick;
     setPick(null);
-    // 시트(Modal)가 닫히는 도중 다른 Modal을 바로 띄우면 iOS에서 안 뜰 수 있어 닫힘 애니메이션 뒤에 띄움
-    // (iOS 슬라이드 닫힘은 300~500ms라 여유 있게 500ms, Android는 Dialog 방식이라 320ms)
-    if (kickTimer.current) clearTimeout(kickTimer.current);
-    kickTimer.current = setTimeout(() => { setKick(target); setKickOpen(true); }, Platform.OS === 'ios' ? 500 : 320);
+    openAfterSheet(() => { setKick(target); setKickOpen(true); });
+  };
+
+  // ★ v18.78 — 팀원 신고(TEAM_DETAIL_REPORT_USER) · 차단 확인(TEAM_DETAIL_BLOCK): 시트를 닫고 띄움
+  const askReport = () => {
+    if (!pick) return;
+    const target = pick;
+    setPick(null);
+    openAfterSheet(() => { setRep(target); setRepOpen(true); });
+  };
+
+  const askBlock = () => {
+    if (!pick) return;
+    const target = pick;
+    setPick(null);
+    openAfterSheet(() => { setBlk(target); setBlkOpen(true); });
+  };
+
+  const markBlocked = (userId: number, blocked: boolean) =>
+    setMembers(ms => ms.map(m => (m.id === userId ? { ...m, is_blocked: blocked } : m)));
+
+  // 차단하면 그 사람의 팀 활동이 안 보이고, 풀면 다시 보임(서버가 거름) → 불러 둔 활동 목록은 버리고 새로
+  const reloadActivities = () => {
+    actSeq.current++; // 이미 나간 요청의 응답은 버림
+    setActivities(null);
+    if (tabRef.current === 3) fetchActivities();
+  };
+
+  // ★ v18.78 — 차단 해제(TEAM_DETAIL_BLOCKED): 확인 창 없이 바로(디자인), 시트를 닫고 토스트
+  const doUnblock = async () => {
+    if (!pick || unblocking.current) return;
+    const target = pick;
+    setPick(null);
+    unblocking.current = true;
+    try {
+      await unblockUser(target.id);
+      markBlocked(target.id, false);
+      showToast(`${target.name}님 차단을 해제했어요`); // ★ v18.78 디자인 문구(TEAM_DETAIL_BLOCKED)
+      reloadActivities();
+      load(); // 팀 공지 새 글 수 · 앨범 사진 수도 차단에 따라 달라짐
+    } catch (e: any) {
+      Alert.alert('차단 해제 실패', e?.response?.data?.message || (e?.response ? '다시 시도해주세요.' : '인터넷 연결을 확인하고 다시 시도해주세요.'));
+    } finally {
+      unblocking.current = false;
+    }
   };
 
   const doKick = async () => {
@@ -182,6 +251,8 @@ export default function TeamDetailScreen() {
   const leaders = members.filter(m => m.role_id <= 2).map(m => m.name).join(', ');
   const subs = members.filter(m => m.role_id > 2 && m.is_sub_leader).map(m => m.name).join(', ');
   const coverUri = team.photo_path ? `${SERVER_BASE_URL}/storage/${team.photo_path}` : null;
+  // 팀원 메뉴 시트의 줄 목록 최대 높이 = 화면 − 안전 영역 − (손잡이 · 이름 줄 · 닫기 버튼 · 여백 ≈ 200) − 위쪽 어두운 띠 40
+  const sheetRowsMax = Math.max(220, winH - insets.top - insets.bottom - 240);
 
   const tiles = [
     { key: 'notice', icon: ICONS.megaphone, label: '팀 공지', sub: team.notice_unread ? `새 글 ${team.notice_unread}` : '공지 보기', show: true, go: () => navigation.navigate('TeamNoticeList', { teamId }) },
@@ -279,6 +350,8 @@ export default function TeamDetailScreen() {
                       <Text style={styles.memberName}>{m.name} <Text style={styles.meTag}>{mine ? '(나)' : ''}</Text></Text>
                       <Text style={styles.memberSub}>{phoneText(m.phone)}</Text>
                     </View>
+                    {/* ★ v18.78 — 내가 차단한 팀원(TEAM_DETAIL_BLOCKED). 차단해도 목록에서 빠지지 않음(배정 · 정산에 필요) */}
+                    {!mine && !!m.is_blocked && <RoleTag role="차단함" />}
                     <RoleTag role={roleOf(m)} />
                     <Icon name="dots-horizontal" size={18} color={colors.muted} />
                   </Pressable>
@@ -363,7 +436,9 @@ export default function TeamDetailScreen() {
                 <Text style={styles.memberSub}>{roleOf(pick)} · {phoneText(pick.phone)}</Text>
               </View>
             </View>
-            <View>
+            {/* ★ v18.78 — 신고 · 차단 줄이 더해져 팀장 보기는 6줄 → 작은 화면 · 큰 글씨에서 시트가 화면 위로 넘치지 않게
+                줄 목록만 스크롤(넉넉한 화면에서는 내용 높이 그대로라 스크롤 없음) */}
+            <ScrollView style={{ maxHeight: sheetRowsMax }} bounces={false}>
               {/* ★ v18.68 QA — 디자인처럼 전화하기 · 카카오톡 ID 복사 줄은 늘 보임(예전엔 정보가 없으면 줄째 숨겨
                   카카오톡 ID를 등록 안 한 팀원은 메뉴가 빠져 보였음). 없으면 눌리지 않고 '등록된 …가 없어요'.
                   전화하기 아이콘이 종 그림인 건 디자인 에셋 그대로(TEAM_DETAIL_MEMBER_MENU의 이미지 = icons/bell.png) */}
@@ -400,17 +475,56 @@ export default function TeamDetailScreen() {
                 </Pressable>
               )}
               {isLeader && pick.role_id > 2 && pick.id !== me?.id && (
-                <Pressable style={[styles.sheetRow, styles.kickRow]} onPress={askKick} accessibilityRole="button">
-                  <View style={[styles.sheetIcon, styles.kickIcon]}>
+                <Pressable style={[styles.sheetRow, styles.topLine]} onPress={askKick} accessibilityRole="button">
+                  <View style={[styles.sheetIcon, styles.dangerIcon]}>
                     <Icon name="logout" size={20} color={colors.danger} />
                   </View>
                   <View style={styles.sheetTextBox}>
-                    <Text style={styles.kickLabel}>팀에서 내보내기</Text>
+                    <Text style={styles.dangerLabel}>팀에서 내보내기</Text>
                     <Text style={styles.memberSub}>팀 일정 · 공지 · 앨범을 더 이상 볼 수 없게 돼요</Text>
                   </View>
                 </Pressable>
               )}
-            </View>
+              {/* ★ v18.78 — 신고하기 · 차단하기 / 차단 해제: 역할과 상관없이 다른 사람에게만(나 자신은 시트가 안 열리지만 한 번 더 막음).
+                  윗줄 선은 바로 위가 부팀장 · 내보내기 줄(아래 선 없음)일 때만 — 카카오톡 줄 바로 아래면 그 줄의 아래 선과 겹쳐 두 줄로 보임 */}
+              {pick.id !== me?.id && (
+                <>
+                  <Pressable style={[styles.sheetRow, isLeader && pick.role_id > 2 && styles.topLine]} onPress={askReport}
+                    accessibilityRole="button" accessibilityLabel={`${pick.name}님 신고하기`}>
+                    <View style={[styles.sheetIcon, styles.reportIcon]}>
+                      <Icon name={MENU_ICONS.report} size={20} color="#B95E00" />
+                    </View>
+                    <View style={styles.sheetTextBox}>
+                      <Text style={styles.strongLabel}>신고하기</Text>
+                      <Text style={styles.memberSub}>운영자에게 알려요 · 상대에게는 알려지지 않아요</Text>
+                    </View>
+                  </Pressable>
+                  {pick.is_blocked ? (
+                    <Pressable style={[styles.sheetRow, styles.topLine]} onPress={doUnblock}
+                      accessibilityRole="button" accessibilityLabel={`${pick.name}님 차단 해제`}>
+                      <View style={[styles.sheetIcon, styles.unblockIcon]}>
+                        <Icon name={MENU_ICONS.block} size={20} color={colors.textSecondary} />
+                      </View>
+                      <View style={styles.sheetTextBox}>
+                        <Text style={styles.strongLabel}>차단 해제</Text>
+                        <Text style={styles.memberSub}>다시 이 사람의 공지 · 사진 · 활동이 보여요</Text>
+                      </View>
+                    </Pressable>
+                  ) : (
+                    <Pressable style={[styles.sheetRow, styles.topLine]} onPress={askBlock}
+                      accessibilityRole="button" accessibilityLabel={`${pick.name}님 차단하기`}>
+                      <View style={[styles.sheetIcon, styles.dangerIcon]}>
+                        <Icon name={MENU_ICONS.block} size={20} color={colors.danger} />
+                      </View>
+                      <View style={styles.sheetTextBox}>
+                        <Text style={styles.dangerLabel}>차단하기</Text>
+                        <Text style={styles.memberSub}>이 사람의 공지 · 사진 · 활동이 안 보여요</Text>
+                      </View>
+                    </Pressable>
+                  )}
+                </>
+              )}
+            </ScrollView>
             <Pressable style={styles.closeBtn} onPress={() => setPick(null)}>
               <Text style={styles.closeBtnText}>닫기</Text>
             </Pressable>
@@ -438,6 +552,36 @@ export default function TeamDetailScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* ── ★ v18.78 팀원 신고 (TEAM_DETAIL_REPORT_USER) — 신고 대상 줄 "사용자 · 이름", 팀원 신고는 team_id 필수 ── */}
+      <ReportSheet
+        visible={repOpen}
+        targetType="user"
+        targetId={rep?.id ?? 0}
+        teamId={team.id}
+        name={rep?.name ?? ''}
+        onClose={() => setRepOpen(false)}
+        onDone={r => {
+          setRepOpen(false);
+          if (r.blocked && rep) { markBlocked(rep.id, true); reloadActivities(); load(); } // 지금 시트엔 '함께 차단' 선택이 없어 늘 false
+          showToast(r.message);
+        }}
+      />
+
+      {/* ── ★ v18.78 팀원 차단 확인 (TEAM_DETAIL_BLOCK) — 차단해도 팀원 목록에는 남고 '차단함' 표시 ── */}
+      <BlockConfirmDialog
+        visible={blkOpen}
+        userId={blk?.id ?? 0}
+        name={blk?.name ?? ''}
+        onClose={() => setBlkOpen(false)}
+        onDone={r => {
+          setBlkOpen(false);
+          markBlocked(r.userId, true);
+          showToast(r.message);
+          reloadActivities();
+          load(); // 팀 공지 새 글 수 · 앨범 사진 수에서도 차단한 사람 것은 빠짐
+        }}
+      />
     </View>
   );
 }
@@ -501,11 +645,14 @@ const styles = StyleSheet.create({
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   sheetIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#F2F7FE', alignItems: 'center', justifyContent: 'center' },
   subLabel: { fontSize: 14, fontWeight: '700', color: colors.primaryDark },
-  kickRow: { borderTopWidth: 1, borderTopColor: colors.borderHairline },
-  kickIcon: { backgroundColor: '#FFECEC' },
+  topLine: { borderTopWidth: 1, borderTopColor: colors.borderHairline },
+  dangerIcon: { backgroundColor: '#FFECEC' }, // 내보내기 · 차단하기
+  reportIcon: { backgroundColor: '#FFF2E2' }, // ★ v18.78 신고하기
+  unblockIcon: { backgroundColor: '#EEF2F7' }, // ★ v18.78 차단 해제
   sheetTextBox: { flex: 1, gap: 2 },
   rowOffText: { color: colors.muted },
-  kickLabel: { fontSize: 14, fontWeight: '700', color: colors.danger },
+  dangerLabel: { fontSize: 14, fontWeight: '700', color: colors.danger },
+  strongLabel: { fontSize: 14, fontWeight: '700', color: colors.textPrimary }, // ★ v18.78 신고하기 · 차단 해제
 
   dim: { flex: 1, backgroundColor: 'rgba(16,42,86,0.45)', justifyContent: 'center', padding: 24 },
   dialog: {

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Constants\ErrorCode;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
+use App\Models\Site;
+use App\Models\SiteFile;
 use App\Models\Team;
 use App\Services\PlanService;
 use App\Support\BlockFilter;
@@ -98,6 +100,8 @@ class TeamAlbumController extends Controller implements HasMiddleware
         // ★ v18.72 — 내가 차단한 사람이 올린 사진·올린 사람 칩은 안 보임(Apple 1.2, 한쪽만 적용)
         $me = (int) $request->user()->id;
         $blocked = $request->user()->blockedUserIds();
+        // ★ v18.78 — 팀장·부팀장은 팀 현장 사진을 누구 것이든 지울 수 있음(PhotoController::modifyDenied와 같은 기준)
+        $canManage = $request->user()->canAssignIn((int) $team->id);
 
         $query = DB::table('site_files')
             ->join('sites', 'sites.id', '=', 'site_files.site_id')
@@ -114,7 +118,7 @@ class TeamAlbumController extends Controller implements HasMiddleware
             ->orderByDesc('site_files.created_at')
             ->select([
                 'site_files.id', 'site_files.file_path', 'site_files.photo_category', 'site_files.description', 'site_files.created_at',
-                'site_files.paired_with_id', 'sites.id as site_id', 'sites.apt_name', 'sites.address', 'users.id as uploader_id', 'users.name as uploader_name',
+                'site_files.paired_with_id', 'sites.id as site_id', 'sites.owner_id as site_owner_id', 'sites.apt_name', 'sites.address', 'users.id as uploader_id', 'users.name as uploader_name',
                 'users.avatar_color as uploader_color', 'users.avatar_image_path as uploader_avatar',
                 'users.deleted_at as uploader_deleted_at', // ★ v18.72 탈퇴한 사람은 차단 대상 아님(can_block)
             ]);
@@ -156,12 +160,44 @@ class TeamAlbumController extends Controller implements HasMiddleware
                 // ★ v18.72 — 남이 올린 사진만 신고·차단(사진 보기의 ⋯ 버튼). 올린 사람이 없거나 탈퇴했으면 신고만
                 'can_report'     => (int) $p->uploader_id !== $me,
                 'can_block'      => $p->uploader_id && !$p->uploader_deleted_at && (int) $p->uploader_id !== $me,
+                // ★ v18.78 — 사진 보기 ⋯ 메뉴의 [사진 삭제]: 팀장·부팀장(현장 주인 포함)은 누구 사진이든, 팀원은 자기가 올린 사진만
+                'can_delete'     => $canManage || (int) $p->site_owner_id === $me || (int) $p->uploader_id === $me,
                 'created_at'     => $p->created_at,
             ]),
             'page'  => $page->currentPage(),
             'pages' => $page->lastPage(),
             'total' => $page->total(),
         ], '팀 앨범 사진 조회 성공');
+    }
+
+    /**
+     * ★ v18.78 — DELETE /teams/{id}/album/photos/{photoId} — 팀 앨범 사진 보기에서 바로 삭제
+     *   부적절한 사진을 팀장이 바로 지울 수 있게(신고·차단과 함께). 기준은 PhotoController::modifyDenied와 같음:
+     *   현장을 관리하는 사람(현장 주인, 그 팀 팀장·부팀장)은 누구 사진이든, 올린 사람 본인은 지금 그 팀 팀원일 때.
+     *   삭제는 일정·현장에서 지우는 것과 같은 처리(SiteFile::deleteWithFile — 짝 해제 + 실제 파일·보고서용 사본 삭제).
+     */
+    public function destroyPhoto(Request $request, string $id, string $photoId)
+    {
+        [$team, $err] = $this->authorizeTeam($request, $id);
+        if ($err) {
+            return $err;
+        }
+        $user = $request->user();
+
+        $photo = ctype_digit($photoId) ? SiteFile::where('id', (int) $photoId)->where('file_type', 'photo')->first() : null;
+        $site = $photo ? Site::where('team_id', $team->id)->find($photo->site_id) : null; // 지운 현장(soft delete)은 앨범에도 안 보임
+        if (!$photo || !$site) {
+            return ApiResponse::error('사진을 찾을 수 없어요. 이미 지워졌을 수 있어요.', ErrorCode::PHOTO_NOT_FOUND, 404);
+        }
+
+        $mine = (int) $photo->uploaded_by === (int) $user->id;
+        if (!$site->canEditBy($user) && !($mine && $site->canContributeBy($user))) {
+            return ApiResponse::error('팀장 · 부팀장이나 사진을 올린 사람만 지울 수 있어요.', ErrorCode::AUTH_NO_PERMISSION, 403);
+        }
+
+        $photo->deleteWithFile();
+
+        return ApiResponse::success(null, '사진을 삭제했어요');
     }
 
     private function authorizeTeam(Request $request, string $id): array

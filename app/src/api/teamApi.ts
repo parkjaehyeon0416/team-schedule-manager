@@ -180,6 +180,8 @@ export interface AlbumPhoto {
   // ★ v18.72 — 사진 보기의 신고·차단 버튼 표시 여부(내가 올린 사진이 아니면 신고, 올린 사람이 남아 있으면 차단). 옛 서버 응답엔 없음
   can_report?: boolean;
   can_block?: boolean;
+  // ★ v18.78 — 사진 보기 ⋯ 메뉴의 [사진 삭제] 표시 여부(팀장·부팀장은 누구 사진이든, 팀원은 자기 사진만). 옛 서버 응답엔 없음
+  can_delete?: boolean;
   created_at: string;
 }
 
@@ -195,6 +197,12 @@ export interface AlbumPhotoPage {
 export async function getTeamAlbumPhotos(teamId: number, params: { site_id?: number; category?: PhotoStage; uploader?: number; page?: number }): Promise<AlbumPhotoPage> {
   const res = await axios.get<ApiResponse<AlbumPhotoPage>>(`/teams/${teamId}/album/photos`, { params });
   return res.data.data;
+}
+
+/** ★ v18.78 — 팀 앨범 사진 삭제(일정·현장 사진에서도 함께 지워짐). 성공 시 서버 메시지 */
+export async function deleteTeamAlbumPhoto(teamId: number, photoId: number): Promise<string | undefined> {
+  const res = await axios.delete<ApiResponse<null>>(`/teams/${teamId}/album/photos/${photoId}`);
+  return res.data?.message || undefined;
 }
 
 export async function getMyTeams(): Promise<Team[]> {

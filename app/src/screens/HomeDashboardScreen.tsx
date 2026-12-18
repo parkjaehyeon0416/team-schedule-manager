@@ -108,10 +108,12 @@ export default function HomeDashboardScreen() {
 
   // ★ v18.76 — 앱이 다시 앞으로 올 때도(홈이 보이는 중이면) 새로 불러옴. 포커스 이벤트는 앱 복귀 때 안 생겨서
   //   다음 날 아침 다시 열면 '오늘의 일정'·'이번 달 수입'이 어제 값으로 남아 있었음
+  //   ★ v18.78 — 백그라운드에서 돌아올 때만. 아이폰은 권한 창·제어 센터·Face ID·Apple 로그인 창이 떴다 닫혀도
+  //   inactive→active가 와서 그때마다 홈 요청 7개를 다시 보냈음(날짜가 바뀌는 경우는 늘 background를 거침)
   useEffect(() => {
     let prev = AppState.currentState;
     const sub = AppState.addEventListener('change', next => {
-      if (next === 'active' && prev !== 'active' && navigation.isFocused()) load();
+      if (next === 'active' && prev === 'background' && navigation.isFocused()) load();
       prev = next;
     });
     return () => sub.remove();

@@ -5,8 +5,8 @@
  * 만료 개념이 없어 생략 — QR/초대 대기중 상태와 함께 이번 작업 범위 밖).
  */
 
-import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Pressable, ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, Pressable, ActivityIndicator, Alert, Image, KeyboardAvoidingView } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from '../components/Gradient';
@@ -29,6 +29,7 @@ export default function TeamJoinScreen() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const inputRef = useRef<TextInput>(null);
 
   const chars = code.padEnd(6, ' ').slice(0, 6).split('');
 
@@ -75,14 +76,18 @@ export default function TeamJoinScreen() {
           <Text style={styles.subtitle}>팀장에게 받은 초대 코드를 입력해주세요.</Text>
         </View>
 
-        {/* ★ v18.76 — 보이지 않는 입력창을 코드 칸 위에 겹쳐 둠 → 키보드를 내린 뒤에도 칸을 누르면 다시 열림 */}
-        <View style={styles.codeBoxesRow}>
+        {/* ★ v18.76 — 보이지 않는 입력창을 코드 칸 위에 겹쳐 둠 → 키보드를 내린 뒤에도 칸을 누르면 다시 열림
+            ★ v18.78 — 아이폰은 투명도 0.01 입력창에 터치가 안 닿아(0.01 미만은 누르기 무시) 칸을 눌러도 키보드가 안 열렸음.
+              칸 줄 전체를 누르면 입력창에 직접 포커스를 주고, 입력창 투명도도 0.02로 올림.
+              accessible={false} — 감싼 버튼이 입력창을 가려 VoiceOver·TalkBack이 입력창을 못 찾는 일이 없게 */}
+        <Pressable style={styles.codeBoxesRow} onPress={() => inputRef.current?.focus()} accessible={false}>
           {chars.map((c, i) => (
             <View key={i} style={[styles.codeBox, code.length === i && styles.codeBoxActive]}>
               <Text style={styles.codeBoxText}>{c.trim()}</Text>
             </View>
           ))}
           <TextInput
+            ref={inputRef}
             style={styles.hiddenInput}
             value={code}
             onChangeText={t => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
@@ -91,7 +96,7 @@ export default function TeamJoinScreen() {
             caretHidden
             maxLength={6}
           />
-        </View>
+        </Pressable>
 
         {previewLoading && (
           <View style={styles.previewLoading}><ActivityIndicator color={colors.primary} /></View>
@@ -166,8 +171,9 @@ const styles = StyleSheet.create({
   },
   codeBoxActive: { borderColor: colors.primary },
   codeBoxText: { fontSize: 22, fontWeight: '800', color: colors.textPrimary },
-  // 칸 줄 전체를 덮는 투명 입력창. opacity 0이면 iOS에서 터치가 안 닿아 0.01, 글자는 1로 작게 해 어디를 눌러도 커서가 끝에 옴
-  hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0.01, fontSize: 1, color: 'transparent' },
+  // 칸 줄 전체를 덮는 투명 입력창. 글자는 1로 작게 해 어디를 눌러도 커서가 끝에 옴
+  // ★ v18.78 — 0.01은 아이폰(새 아키텍처)에서 float 0.0099…로 들어가 누르기 판정 기준(0.01) 아래라 터치가 무시됐음 → 0.02
+  hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0.02, fontSize: 1, color: 'transparent' },
 
   previewLoading: { paddingVertical: 12, alignItems: 'center' },
   previewError: { fontSize: 13, color: colors.danger, textAlign: 'center' },

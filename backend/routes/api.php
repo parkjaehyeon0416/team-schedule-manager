@@ -215,6 +215,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/teams/{id}/settlements/{userId}',      [\App\Http\Controllers\Api\TeamSettlementController::class, 'mark']);
     Route::get('/teams/{id}/album',                      [\App\Http\Controllers\Api\TeamAlbumController::class, 'index']);
     Route::get('/teams/{id}/album/photos',               [\App\Http\Controllers\Api\TeamAlbumController::class, 'photos']);
+    // ★ v18.78 — 팀 앨범 사진 보기에서 바로 삭제(팀장·부팀장은 누구 사진이든, 팀원은 자기 사진만)
+    Route::delete('/teams/{id}/album/photos/{photoId}', [\App\Http\Controllers\Api\TeamAlbumController::class, 'destroyPhoto'])->middleware('throttle:30,1,team-album-delete');
 
     // ★ v18.72 — 신고·차단 (Apple 1.2). 신고는 사용자별 하루 30건(컨트롤러), 여기선 분당 횟수(묶음 이름 따로)
     Route::post('/content-reports',   [\App\Http\Controllers\Api\ContentReportController::class, 'store'])->middleware('throttle:10,1,content-report');

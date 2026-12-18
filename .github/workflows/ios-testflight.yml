@@ -2,7 +2,9 @@
 #   실행: Actions 탭 → "iOS TestFlight" → Run workflow, 또는 ios-release 브랜치에 push.
 #   필요한 비밀값(Settings → Secrets → Actions): APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, GOOGLE_SERVICE_INFO_PLIST
 #   ★ v18.60 서명은 app/fastlane/Fastfile — API 키로 배포용 인증서·App Store 프로필을 만들어 수동 서명(아이폰 기기 등록 불필요).
-#   빌드 번호 = 이 워크플로 실행 번호(올릴 때마다 커져야 해서). 버전(1.0)은 project.pbxproj MARKETING_VERSION.
+#   빌드 번호 = 이 워크플로 실행 번호(올릴 때마다 커져야 해서).
+#   ★ v18.78 버전(사용자에게 보이는 1.1.1 등)은 Xcode 프로젝트(app/ios/app.xcodeproj/project.pbxproj)의 MARKETING_VERSION을 그대로 씀
+#     — 올릴 땐 거기와 android build.gradle appVersionName을 같은 숫자로 맞출 것(이 워크플로는 버전을 바꾸지 않음).
 name: iOS TestFlight
 
 on:

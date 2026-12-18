@@ -6,7 +6,7 @@
  *   사진을 로컬에 담아뒀다가 현장이 만들어진 직후 순서대로 업로드함.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, ScrollView, Alert, ActivityIndicator, Image, Platform, FlatList, Modal } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, ScrollView, Alert, ActivityIndicator, Image, Platform, FlatList, Modal, Keyboard } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from '../components/Gradient';
@@ -19,6 +19,7 @@ import dayjs from 'dayjs';
 import AppHeader from '../components/AppHeader';
 import AddressSearchModal, { DaumAddressResult } from '../components/AddressSearchModal';
 import ModalBottomSafeArea, { MODAL_UNDER_SYSTEM_BARS } from '../components/ModalBottomSafeArea';
+import { BottomSheet } from '../components/TeamUi';
 import { createSite, updateSite, getSitePhotos, uploadSitePhoto, deleteSitePhoto } from '../api/siteApi';
 import { getMyTeams } from '../api/teamApi';
 import { SERVER_BASE_URL } from '../api/axiosInstance';
@@ -65,7 +66,13 @@ export default function SiteFormScreen() {
   );
   const [startDate, setStartDate] = useState<Date | null>(editing?.start_date ? new Date(editing.start_date) : null);
   const [endDate, setEndDate] = useState<Date | null>(editing?.end_date ? new Date(editing.end_date) : null);
+  // 안드로이드 날짜 창(시스템 대화상자)용
   const [datePickerTarget, setDatePickerTarget] = useState<'start' | 'end' | null>(null);
+  // ★ v18.78 — 아이폰 날짜 시트: 달력에서 고른 값은 draft에만 담고 [확인]을 눌러야 칸에 들어감.
+  //   닫을 때 target을 지우지 않아 시트가 내려가는 동안 제목(시작일/종료일)이 바뀌지 않음
+  const [iosDateSheet, setIosDateSheet] = useState<{ open: boolean; target: 'start' | 'end'; draft: Date }>(
+    { open: false, target: 'start', draft: new Date() },
+  );
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamId, setTeamId] = useState<number | null>(editing?.team_id ?? null);
   const [teamPickerVisible, setTeamPickerVisible] = useState(false);
@@ -105,8 +112,10 @@ export default function SiteFormScreen() {
   useEffect(() => {
     getMyTeams()
       .then(list => {
-        setTeams(list.filter(t => t.is_leader));
-        setMemberOnly(list.length > 0 && !list.some(t => t.is_leader));
+        // ★ v18.78 QA — 부팀장도 팀 현장 등록 가능(서버 SiteController::store의 canAssignIn과 같게)
+        const canAssign = (t: (typeof list)[number]) => !!(t.is_leader || t.can_assign);
+        setTeams(list.filter(canAssign));
+        setMemberOnly(list.length > 0 && !list.some(canAssign));
       })
       .catch(() => {});
   }, []);
@@ -120,6 +129,33 @@ export default function SiteFormScreen() {
   }, [editing]);
 
   useFocusEffect(React.useCallback(() => { loadPhotos(); }, [loadPhotos]));
+
+  // ★ v18.78 — 아이폰은 아래 시트(달력 + [취소]/[확인]), 안드로이드는 예전처럼 시스템 날짜 창.
+  //   예전 아이폰은 화면에 작은 날짜 버튼(compact)이 떴다가 달력을 닫으면 onChange(dismissed, 보이던 값)가 와서
+  //   빈 칸에 오늘 날짜가 들어갔고, X로 지운 뒤에도 그 버튼이 계속 남아 있었음
+  const openDatePicker = (target: 'start' | 'end') => {
+    // ★ v18.78 — 입력칸(현장명·상세 주소)에서 바로 날짜를 누르면 키보드가 남아(keyboardShouldPersistTaps="handled")
+    //   아이폰은 키보드가 시트 위를 덮어 달력 아래쪽·[취소]/[확인]이 가려졌음 → 시트를 열기 전에 키보드를 내림
+    Keyboard.dismiss();
+    if (Platform.OS === 'ios') {
+      setIosDateSheet({ open: true, target, draft: (target === 'start' ? startDate : endDate) ?? new Date() });
+    } else {
+      setDatePickerTarget(target);
+    }
+  };
+  const closeIosDateSheet = () => setIosDateSheet(s => ({ ...s, open: false }));
+  const confirmIosDate = () => {
+    if (iosDateSheet.target === 'start') setStartDate(iosDateSheet.draft);
+    else setEndDate(iosDateSheet.draft);
+    closeIosDateSheet();
+  };
+  // X: 날짜를 비우고 열려 있던 날짜 창도 닫음
+  const clearDate = (target: 'start' | 'end') => {
+    if (target === 'start') setStartDate(null);
+    else setEndDate(null);
+    setDatePickerTarget(null);
+    closeIosDateSheet();
+  };
 
   const handleAddressSelect = (r: DaumAddressResult) => {
     setAddress(r.roadAddress || r.jibunAddress);
@@ -312,12 +348,12 @@ export default function SiteFormScreen() {
         <View style={styles.rowTwo}>
           <View style={[styles.field, { flex: 1 }]}>
             <Text style={styles.label}>시작일</Text>
-            <Pressable style={styles.inputWrap} onPress={() => setDatePickerTarget('start')}>
+            <Pressable style={styles.inputWrap} onPress={() => openDatePicker('start')}>
               <View style={styles.dateRow}>
                 <Text style={startDate ? styles.addressText : styles.addressPlaceholder}>{startDate ? dayjs(startDate).format('YYYY.MM.DD') : '날짜 선택'}</Text>
                 {/* ★ v18.76 — 고른 날짜를 지워 비워 둘 수 있게 */}
                 {startDate && (
-                  <Pressable onPress={() => setStartDate(null)} hitSlop={10} accessibilityLabel="시작일 지우기">
+                  <Pressable onPress={() => clearDate('start')} hitSlop={10} accessibilityLabel="시작일 지우기">
                     <Icon name="close-circle" size={18} color={colors.muted} />
                   </Pressable>
                 )}
@@ -326,11 +362,11 @@ export default function SiteFormScreen() {
           </View>
           <View style={[styles.field, { flex: 1 }]}>
             <Text style={styles.label}>종료일</Text>
-            <Pressable style={styles.inputWrap} onPress={() => setDatePickerTarget('end')}>
+            <Pressable style={styles.inputWrap} onPress={() => openDatePicker('end')}>
               <View style={styles.dateRow}>
                 <Text style={endDate ? styles.addressText : styles.addressPlaceholder}>{endDate ? dayjs(endDate).format('YYYY.MM.DD') : '날짜 선택'}</Text>
                 {endDate && (
-                  <Pressable onPress={() => setEndDate(null)} hitSlop={10} accessibilityLabel="종료일 지우기">
+                  <Pressable onPress={() => clearDate('end')} hitSlop={10} accessibilityLabel="종료일 지우기">
                     <Icon name="close-circle" size={18} color={colors.muted} />
                   </Pressable>
                 )}
@@ -338,28 +374,57 @@ export default function SiteFormScreen() {
             </Pressable>
           </View>
         </View>
-        {datePickerTarget && (
+        {Platform.OS === 'android' && datePickerTarget && (
           <DateTimePicker
             value={(datePickerTarget === 'start' ? startDate : endDate) ?? new Date()}
             mode="date"
             display="default"
             locale="ko-KR"
             onChange={(e, d) => {
-              setDatePickerTarget(Platform.OS === 'ios' ? datePickerTarget : null);
+              setDatePickerTarget(null);
               // ★ v18.76 — 안드로이드는 취소·뒤로가기로 닫아도 onChange(dismissed, 원래 값=오늘)를 불러
-              //   빈 칸에 오늘 날짜가 들어가던 것. 안드로이드는 날짜를 '고른' 경우에만 넣음
-              //   (iOS는 달력을 닫을 때 보이던 날짜로 확정 — 오늘을 그대로 누르면 dismissed로만 옴)
-              if (!d || (Platform.OS === 'android' && e.type !== 'set')) return;
+              //   빈 칸에 오늘 날짜가 들어가던 것. 날짜를 '고른' 경우에만 넣음
+              if (!d || e.type !== 'set') return;
               if (datePickerTarget === 'start') setStartDate(d);
               else setEndDate(d);
             }}
           />
         )}
+        {/* ★ v18.78 — 아이폰 날짜 시트. 달력에서 누른 날짜는 draft에만 담고 [확인]을 눌러야 들어감.
+            [취소]·바깥 누르기는 칸을 그대로 둠. themeVariant="light" — 다크 모드 아이폰에서 흰 시트 위 달력 글자가 흰색이 되지 않게 */}
+        {Platform.OS === 'ios' && (
+          <BottomSheet visible={iosDateSheet.open} onClose={closeIosDateSheet} label={iosDateSheet.target === 'start' ? '시작일 선택' : '종료일 선택'}>
+            <Text style={styles.modalTitle}>{iosDateSheet.target === 'start' ? '시작일' : '종료일'}</Text>
+            <DateTimePicker
+              value={iosDateSheet.draft}
+              mode="date"
+              display="inline"
+              locale="ko-KR"
+              themeVariant="light"
+              accentColor={colors.primaryDark}
+              style={styles.inlinePicker}
+              onChange={(e, d) => {
+                if (e.type === 'set' && d) setIosDateSheet(s => ({ ...s, draft: d }));
+              }}
+            />
+            <View style={styles.dateSheetBtns}>
+              <Pressable style={styles.dateSheetCancel} onPress={closeIosDateSheet} accessibilityRole="button">
+                <Text style={styles.dateSheetCancelText}>취소</Text>
+              </Pressable>
+              <Pressable style={styles.dateSheetConfirmWrap} onPress={confirmIosDate} accessibilityRole="button">
+                <LinearGradient colors={[colors.primaryLight, colors.primaryDark]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.dateSheetConfirm}>
+                  <Text style={styles.submitBtnText}>확인</Text>
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </BottomSheet>
+        )}
 
         <View style={styles.field}>
           <Text style={styles.label}>팀</Text>
           {teams.length > 0 ? (
-            <Pressable style={styles.inputWrap} onPress={() => setTeamPickerVisible(true)}>
+            // ★ v18.78 — 날짜 시트와 같은 이유로 팀 선택 시트를 열기 전에 키보드를 먼저 내림
+            <Pressable style={styles.inputWrap} onPress={() => { Keyboard.dismiss(); setTeamPickerVisible(true); }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Text style={selectedTeam ? styles.addressText : styles.addressPlaceholder}>{selectedTeam ? selectedTeam.name : '팀을 선택하세요 (선택)'}</Text>
                 <Icon name="chevron-down" size={18} color={colors.muted} />
@@ -367,7 +432,7 @@ export default function SiteFormScreen() {
             </Pressable>
           ) : (
             <Text style={styles.addressPlaceholder}>
-              {memberOnly ? '팀 현장은 팀장만 등록할 수 있어 개인 현장으로 등록돼요.' : '소속된 팀이 없어 개인 현장으로 등록돼요.'}
+              {memberOnly ? '팀 현장은 팀장 · 부팀장만 등록할 수 있어 개인 현장으로 등록돼요.' : '소속된 팀이 없어 개인 현장으로 등록돼요.'}
             </Text>
           )}
         </View>
@@ -468,6 +533,13 @@ const styles = StyleSheet.create({
 
   rowTwo: { flexDirection: 'row', gap: 10 },
   dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 4 },
+  // ★ v18.78 — 아이폰 날짜 시트(버튼은 이 화면 저장 버튼·다른 시트의 취소 버튼과 같은 모양)
+  inlinePicker: { alignSelf: 'center' },
+  dateSheetBtns: { flexDirection: 'row', gap: 10 },
+  dateSheetCancel: { flex: 1, height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dateSheetCancelText: { fontSize: 15, fontWeight: '700', color: '#3B4F70' },
+  dateSheetConfirmWrap: { flex: 1 },
+  dateSheetConfirm: { height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 
   tabRow: { flexDirection: 'row', gap: 4, padding: 4, backgroundColor: '#EEF5FD', borderRadius: 12 },
   tabBtn: { flex: 1, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },

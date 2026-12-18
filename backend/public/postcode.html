@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+  <!-- ★ v18.78 — 카카오 안내대로 스크립트 주소를 t1.daumcdn.net → t1.kakaocdn.net으로 변경(경로는 같음).
+       옛 주소는 종료 예정이고, 주소 검색 창 위에 "2026-12-20까지 변경, 안 하면 2027년부터 사용 불가" 공지가 떴음.
+       공지: github.com/kakao-postcode/kakao-postcode-QnA/issues/1498 -->
+  <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
   <style>html,body{margin:0;padding:0;height:100%;}</style>
 </head>
 <body>
@@ -16,7 +19,9 @@
       return false;
     };
     try {
-      new daum.Postcode({
+      // ★ v18.78 — 새 이름 kakao.Postcode(권장). 옛 이름 daum.Postcode도 당분간 같은 것으로 남아 있어 없으면 그쪽을 씀
+      var Postcode = (window.kakao && window.kakao.Postcode) || (window.daum && window.daum.Postcode);
+      new Postcode({
         oncomplete: function(data) {
           try {
             window.ReactNativeWebView.postMessage(JSON.stringify({

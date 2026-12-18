@@ -9,11 +9,13 @@ import type { ApiResponse } from '../types/api';
 export type ReportTargetType = 'team_notice' | 'photo' | 'user';
 export type ReportReason = 'spam' | 'abuse' | 'sexual' | 'privacy' | 'etc';
 
-// 신고 시트 사유 5개 — 디자인 순서대로, 백엔드 ContentReport::REASONS와 같은 키·문구
+// 신고 시트 사유 5개 — 디자인 순서대로, 키는 백엔드 ContentReport::REASONS와 같음
+// ★ v18.78 — 앱에 보이는 문구는 디자인(REPORT_SHEET) 그대로 가운뎃점 앞뒤를 띄움('스팸 · 광고').
+//   서버 문구('스팸·광고')는 운영자 웹용이라 그대로 둠(앱은 키만 보냄)
 export const REPORT_REASONS: { key: ReportReason; label: string }[] = [
-  { key: 'spam', label: '스팸·광고' },
-  { key: 'abuse', label: '욕설·비하·혐오' },
-  { key: 'sexual', label: '음란·선정적인 내용' },
+  { key: 'spam', label: '스팸 · 광고' },
+  { key: 'abuse', label: '욕설 · 비하 · 혐오' },
+  { key: 'sexual', label: '음란 · 선정적인 내용' },
   { key: 'privacy', label: '개인정보 노출' },
   { key: 'etc', label: '기타' },
 ];
@@ -60,7 +62,8 @@ export interface BlockedUser {
   name: string;
   avatar_color?: string | null;
   avatar_image_path?: string | null;
-  blocked_at: string;
+  team_name?: string | null; // ★ v18.78 같이 있었던(있는) 팀 이름 — 디자인 BLOCKED_USERS "{팀} · 2026.10.14 차단"
+  blocked_at: string | null;
 }
 
 /** 내정보 › 차단한 사용자 (최근 차단 순) */

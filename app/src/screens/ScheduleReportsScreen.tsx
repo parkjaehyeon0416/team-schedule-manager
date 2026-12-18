@@ -4,7 +4,7 @@
 //   ★ v18.66 — 디자인 SCHEDULE_REPORTS(기본·만드는 중·제목 미입력·무료 소진·빈 상태·팀원 보기·현장 미지정·삭제 확인)로 새로 만듦.
 //     예전 화면은 옛 스타일(보라색 버튼·react-native-paper)이었음.
 // ═══════════════════════════════════════════════════════════════
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, ScrollView, StyleSheet, Alert, ActivityIndicator, Share, Linking,
   Pressable, Image, Modal, KeyboardAvoidingView, Platform,
@@ -22,6 +22,14 @@ import { isPlanLocked } from '../utils/planLock';
 import { ICONS } from '../assets/icons';
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+// ★ v18.78 — 만들기 요청이 실패로 끝났을 때 "방금 만든 보고서"인지 볼 때 휴대폰·서버 시계 차이 허용치
+const CLOCK_SKEW_MS = 2 * 60 * 1000;
+// 응답 없이 끊긴 경우(앱을 내림·시간 초과·서버 쪽 시간 초과) 서버가 아직 만드는 중일 수 있어 목록을 더 확인.
+//   서버는 PDF를 다 만든 "뒤에" 보고서를 저장하므로 횟수가 아니라 시각으로: 누른 때부터
+//   요청 제한 시간(60초, reportApi.createReport) + 여유까지 4초마다 확인
+const RECHECK_WINDOW_MS = 70 * 1000;
+const RECHECK_GAP_MS = 4000;
 
 /** 공유 링크 남은 일수(0이면 만료) — 서버 share_expires_at 기준 */
 function daysLeft(r: SiteReport): number {
@@ -64,6 +72,12 @@ export default function ScheduleReportsScreen({ route }: any) {
   const [greeting, setGreeting] = useState('');
   // 고객명·연락처는 처음 한 번만 미리 채움(화면에 돌아올 때 다시 불러와도 사용자가 고친 값을 덮지 않게)
   const prefilled = useRef(false);
+  // ★ v18.78 — 실패 뒤 다시 확인하는 동안 화면을 나가면 알림·상태 변경을 멈춤
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -101,30 +115,78 @@ export default function ScheduleReportsScreen({ route }: any) {
   const canMake = !!ctx?.has_site && !full && !creating;
   const photos = ctx?.photo_counts;
 
+  const onCreated = () => {
+    setTitle('');
+    // 고객명·연락처는 그대로 둠(같은 일정이면 고객도 같음)
+    setGreeting('');
+    showToast('PDF 보고서를 만들었어요');
+  };
+
+  // ★ v18.78 — 만들기 요청이 실패로 끝났을 때 목록을 다시 받아 "방금 요청한 보고서"가 생겼는지 확인.
+  //   누르기 전 목록에 없던 내 보고서 + 같은 제목 + 누른 뒤(시계 차이 허용)에 만들어진 것만 인정
+  const findJustMade = async (wanted: string, knownIds: Set<number>, startedAt: number, err: any): Promise<boolean> => {
+    const status: number | undefined = err?.response?.status;
+    // ★ v18.78 — 응답 없이 끊겼거나(앱을 내림·시간 초과) 서버 앞단 시간 초과(504)일 때만 "아직 만드는 중일 수 있음".
+    //   PDF 실패(500 ERR_REPORT_003)·4xx·502/503 등 서버가 처리를 끝낸 실패는 한 번만 확인하고 바로 알림
+    //   (예전엔 4번·약 12초만 확인해서 PDF가 오래 걸리면 저장 전에 포기 → 다시 눌러 같은 보고서가 두 개 생겼고,
+    //    PDF 실패도 12초 넘게 'PDF 만드는 중…'으로 붙잡아 뒀음)
+    const maybeStillMaking = !status || status === 504;
+    const deadline = maybeStillMaking ? startedAt + RECHECK_WINDOW_MS : 0;
+    // 처음 한 번은 꼭 확인, 그 뒤로는 기한 안에서만 4초마다
+    let first = true;
+    while (first || Date.now() < deadline) {
+      if (!first) await new Promise<void>(resolve => setTimeout(resolve, RECHECK_GAP_MS));
+      first = false;
+      if (!alive.current) return false;
+      try {
+        const data = await getReportsWithContext(scheduleId);
+        if (!alive.current) return false;
+        setReports(data.reports);
+        setCtx(data.context);
+        const made = data.reports.some(r => {
+          if (knownIds.has(r.id) || r.is_mine === false || r.title !== wanted) return false;
+          const at = dayjs(r.created_at).valueOf();
+          return Number.isNaN(at) || at >= startedAt - CLOCK_SKEW_MS;
+        });
+        if (made) return true;
+      } catch {
+        // 목록도 못 받으면(아직 인터넷이 안 붙음 등) 다음 확인에서 다시
+      }
+    }
+    return false;
+  };
+
   const handleCreate = async () => {
     if (!canMake) return;
     if (!title.trim()) {
       setTitleErr(true);
       return;
     }
+    const wanted = title.trim();
+    const knownIds = new Set(reports.map(r => r.id));
+    const startedAt = Date.now();
     setCreating(true);
     try {
       await createReport(scheduleId, {
-        title: title.trim(),
+        title: wanted,
         client_name: clientName.trim() || undefined,
         client_contact: clientContact.trim() || undefined,
         greeting_message: greeting.trim() || undefined,
       });
-      setTitle('');
-      // 고객명·연락처는 그대로 둠(같은 일정이면 고객도 같음)
-      setGreeting('');
-      showToast('PDF 보고서를 만들었어요');
+      onCreated();
       await load();
     } catch (e: any) {
+      // ★ v18.78 — 아이폰은 만드는 중에 앱을 내리면 요청이 끊겨 실패로 오지만 서버는 끝까지 만들어 둠.
+      //   그대로 "만들지 못했어요"를 띄우면 다시 눌러 같은 보고서가 두 개 생겼음 → 목록을 먼저 확인해 생겼으면 성공으로
+      //   (확인하는 동안에도 'PDF 만드는 중…'을 그대로 보여 줘 다시 누를 수 없게 함)
+      if (await findJustMade(wanted, knownIds, startedAt, e)) {
+        if (alive.current) onCreated();
+        return;
+      }
+      if (!alive.current) return;
       if (!isPlanLocked(e)) Alert.alert('만들지 못했어요', e?.response?.data?.message || '잠시 후 다시 시도해주세요.');
-      load();
     } finally {
-      setCreating(false);
+      if (alive.current) setCreating(false);
     }
   };
 
@@ -309,6 +371,8 @@ export default function ScheduleReportsScreen({ route }: any) {
                     </View>
                     <Text style={[s.muted12, { textAlign: 'center' }]} accessibilityRole="text">
                       사진 {photos?.total ?? 0}장을 정리하고 있어요. 10초 정도 걸려요.
+                      {/* ★ v18.78 — 아이폰은 앱을 내리면 요청이 끊김(서버는 계속 만들어서 실패 뒤 목록 확인으로 보완) */}
+                      {'\n'}앱을 닫지 말고 기다려 주세요.
                     </Text>
                   </View>
                 ) : full ? (

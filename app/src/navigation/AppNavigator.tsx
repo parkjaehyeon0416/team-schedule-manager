@@ -17,6 +17,7 @@ import SocialSignupTermsScreen from '../screens/SocialSignupTermsScreen';
 import SocialSignupDoneScreen from '../screens/SocialSignupDoneScreen';
 import SocialLinkSigninScreen from '../screens/SocialLinkSigninScreen';
 import MyLoginLinksScreen from '../screens/MyLoginLinksScreen';
+import BlockedUsersScreen from '../screens/BlockedUsersScreen'; // ★ v18.78 내정보 › 차단한 사용자 (Apple 1.2)
 import MyPasswordScreen from '../screens/MyPasswordScreen';
 import PhoneChangeScreen from '../screens/PhoneChangeScreen'; // ★ v18.66
 import RegisterScreen from '../screens/RegisterScreen';
@@ -217,6 +218,8 @@ export default function AppNavigator() {
             <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} />
             <Stack.Screen name="ProfilePublic" component={ProfilePublicScreen} />
             <Stack.Screen name="MyLoginLinks" component={MyLoginLinksScreen} />
+            {/* ★ v18.78 — 내정보 › 차단한 사용자(차단 목록 · 차단 해제) */}
+            <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
             {/* ★ v18.52 — 이메일·비밀번호 설정/변경, 변경 화면의 '비밀번호를 잊으셨나요?' */}
             <Stack.Screen name="MyPassword" component={MyPasswordScreen} />
             {/* ★ v18.66 — 휴대폰 번호 변경(본인 확인 + 새 번호 문자 인증), 프로필 설정의 [변경] */}

@@ -2,6 +2,10 @@
  * 팀 공지 — DESIGN-CANVAS 기준, TEAM_NOTICE_LIST.dc.html + TEAM_NOTICE_WRITE.dc.html(쓰기 시트) (★ v18.48)
  * 팀원 누구나 읽기, 팀장·부팀장이 쓰기(팀원 전체 알림)·고정, 작성자·팀장이 삭제.
  * 팀 상세 "팀 공지" 타일, 팀 공지 알림(link_type team_notice)에서 진입.
+ * ★ v18.78 (Apple 1.2) — 카드마다 ⋯ 메뉴(TEAM_NOTICE_MENU_MINE · TEAM_NOTICE_MENU_OTHER):
+ *   맨 위에 고정/고정 해제(팀장·부팀장) · 삭제(작성자·팀장) — 카드 아래 글자 버튼에서 메뉴로 옮김(권한·확인 창 그대로).
+ *   남의 공지는 신고하기(ReportSheet, target_type team_notice) · 작성자 차단하기(BlockConfirmDialog).
+ *   차단하면 그 사람의 공지가 목록에서 바로 빠지고(TEAM_NOTICE_BLOCKED) 서버 목록으로 다시 맞춤(서버가 hidden_by_block로 숨김).
  */
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Image, TextInput, Alert } from 'react-native';
@@ -10,9 +14,14 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from '../components/Gradient';
 import dayjs from 'dayjs';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import { getTeamNotices, postTeamNotice, toggleTeamNoticePin, deleteTeamNotice } from '../api/teamApi';
 import type { TeamNoticeList, TeamNotice } from '../api/teamApi';
 import { Avatar, RoleTag, CheckBox, InfoNote, BottomSheet } from '../components/TeamUi';
+import {
+  ReportSheet, BlockConfirmDialog, ActionMenuHost, MoreButton, reportBlockItems, MENU_ICONS,
+  ModerationToast, useToast, type ActionMenuItem, type ReportDone,
+} from '../components/ModerationUi';
 import { colors, spacing } from '../theme/designTokens';
 import { ICONS } from '../assets/icons';
 import { isPlanLocked } from '../utils/planLock';
@@ -35,9 +44,21 @@ export default function TeamNoticeListScreen() {
   const [pin, setPin] = useState(false);
   const [posting, setPosting] = useState(false);
   const [done, setDone] = useState<number | null>(null); // 알림 보낸 인원
+  // ★ v18.78 — 못 불러오면 "공지가 없어요"로 속이지 않고 다시 시도 안내(LoadFailed). 이미 보던 목록이 있으면 그대로 둠
+  const [failed, setFailed] = useState(false);
+  // ★ v18.78 — 신고·차단(⋯ 메뉴)
+  const { toast, showToast, hideToast } = useToast();
+  //   대상은 닫힌 뒤에도 남겨 둠 → 시트·창이 사라지는 동안 "공지 · 이름" / "이름님을 차단할까요?" 글자가 비지 않게
+  const [rep, setRep] = useState<TeamNotice | null>(null); // 신고할 공지
+  const [repOpen, setRepOpen] = useState(false);
+  const [blk, setBlk] = useState<{ id: number; name: string } | null>(null); // 차단할 작성자
+  const [blkOpen, setBlkOpen] = useState(false);
+  const openReport = (n: TeamNotice) => { setRep(n); setRepOpen(true); };
+  const openBlock = (u: { id: number; name: string }) => { setBlk(u); setBlkOpen(true); };
 
   const load = useCallback(() => {
-    getTeamNotices(teamId).then(setData).catch(() => setData({ team_name: '', can_write: false, member_count: 0, items: [] }));
+    setFailed(false);
+    getTeamNotices(teamId).then(setData).catch(() => setFailed(true));
   }, [teamId]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -63,6 +84,7 @@ export default function TeamNoticeListScreen() {
     try {
       const pinned = await toggleTeamNoticePin(teamId, n.id);
       setData(d => d && { ...d, items: d.items.map(x => (x.id === n.id ? { ...x, pinned } : x)) });
+      showToast(pinned ? '맨 위에 고정했어요' : '고정을 해제했어요'); // ★ v18.78 디자인 토스트
     } catch (e: any) {
       Alert.alert('실패', e?.response?.data?.message || '다시 시도해주세요.');
     }
@@ -76,6 +98,7 @@ export default function TeamNoticeListScreen() {
           try {
             await deleteTeamNotice(teamId, n.id);
             setData(d => d && { ...d, items: d.items.filter(x => x.id !== n.id) });
+            showToast('공지를 삭제했어요'); // ★ v18.78 디자인 토스트
           } catch (e: any) {
             Alert.alert('삭제 실패', e?.response?.data?.message || '다시 시도해주세요.');
           }
@@ -84,53 +107,96 @@ export default function TeamNoticeListScreen() {
     ]);
   };
 
+  // ★ v18.78 — 차단한 사람의 공지는 바로 목록에서 빼고(TEAM_NOTICE_BLOCKED) 서버 목록으로 다시 맞춤
+  //   (서버도 차단한 사람의 공지를 빼고 hidden_by_block 수만 줌 — 다시 불러오기가 실패해도 화면엔 이미 안 보임)
+  const hideAuthor = (userId: number) => {
+    setData(d => {
+      if (!d) return d;
+      const items = d.items.filter(x => x.author?.id !== userId);
+      return { ...d, items, hidden_by_block: (d.hidden_by_block ?? 0) + (d.items.length - items.length) };
+    });
+    load();
+  };
+
+  const onReported = (r: ReportDone) => {
+    const authorId = rep?.author?.id;
+    setRepOpen(false);
+    showToast(r.message);
+    // 신고와 함께 차단됐으면(서버 block=true) 차단과 똑같이 숨김 — 지금 신고 시트엔 함께 차단 선택이 없어 보통 false
+    if (r.blocked && authorId) hideAuthor(authorId);
+  };
+
+  const onBlocked = (r: { userId: number; message: string }) => {
+    setBlkOpen(false);
+    showToast(r.message);
+    hideAuthor(r.userId);
+  };
+
   const list = (data?.items ?? []).slice().sort((a, b) => Number(b.pinned) - Number(a.pinned));
   const canManage = !!data?.can_write;
   const notifyCount = Math.max(0, (data?.member_count ?? 1) - 1);
 
+  // ★ v18.78 — 카드 ⋯ 메뉴 줄: [맨 위에 고정/고정 해제 · 삭제] (회색 띠) [신고하기 · 작성자 차단하기]
+  //   고정은 팀장·부팀장(can_write), 삭제는 작성자·팀장(can_delete) — 예전 카드 아래 글자 버튼과 같은 권한
+  const menuItems = (n: TeamNotice): ActionMenuItem[] => {
+    const manage: ActionMenuItem[] = [
+      ...(canManage ? [{ key: 'pin', label: n.pinned ? '고정 해제' : '맨 위에 고정', icon: MENU_ICONS.pin, onPress: () => togglePin(n) }] : []),
+      ...(n.can_delete ? [{ key: 'del', label: '삭제', icon: MENU_ICONS.delete, danger: true, onPress: () => remove(n) }] : []),
+    ];
+    const author = n.author;
+    return [
+      ...manage,
+      ...reportBlockItems({
+        afterManage: manage.length > 0,
+        onReport: n.can_report ? () => openReport(n) : undefined,
+        blockLabel: '작성자 차단하기',
+        onBlock: n.can_block && author ? () => openBlock({ id: author.id, name: author.name }) : undefined,
+      }),
+    ];
+  };
+
   return (
-    <View style={styles.screen}>
+    <ActionMenuHost style={styles.screen}>
       <AppHeader leftType="back" title="팀 공지" />
       {!data ? (
-        <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
+        failed
+          ? <LoadFailed message="팀 공지를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요." onRetry={load} />
+          : <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           {list.length > 0 && <Text style={styles.meta}>{data.team_name} · 공지 {list.length}개</Text>}
-          {list.map(n => (
-            <View key={n.id} style={[styles.card, { borderColor: n.pinned ? '#FFD9A8' : '#E6F0FA' }]}>
-              <View style={styles.cardHead}>
-                <Avatar id={n.author?.id ?? 0} name={n.author?.name ?? '?'} color={n.author?.avatar_color} image={n.author?.avatar_image_path} size={38} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.name}>{n.author?.name ?? '알 수 없음'}</Text>
-                    <RoleTag role={n.author_role} />
+          {list.map(n => {
+            const items = menuItems(n);
+            return (
+              <View key={n.id} style={[styles.card, { borderColor: n.pinned ? '#FFD9A8' : '#E6F0FA' }]}>
+                <View style={styles.cardHead}>
+                  <Avatar id={n.author?.id ?? 0} name={n.author?.name ?? '?'} color={n.author?.avatar_color} image={n.author?.avatar_image_path} size={38} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.nameRow}>
+                      <Text style={styles.name}>{n.author?.name ?? '알 수 없음'}</Text>
+                      <RoleTag role={n.author_role} />
+                    </View>
+                    <Text style={styles.time}>{when(n.created_at)}</Text>
                   </View>
-                  <Text style={styles.time}>{when(n.created_at)}</Text>
+                  {n.pinned && (
+                    <View style={styles.pinTag}>
+                      <Icon name="pin" size={12} color="#B95E00" />
+                      <Text style={styles.pinTagText}>고정</Text>
+                    </View>
+                  )}
+                  {/* ★ v18.78 — ⋯ 메뉴(디자인: 36×36, margin -6 -8 0 0). 줄이 하나도 없으면(옛 서버 응답) 버튼도 안 그림 */}
+                  {items.length > 0 && (
+                    <MoreButton
+                      accessibilityLabel={`${n.author?.name ?? '알 수 없음'} 공지 더보기`}
+                      style={styles.more}
+                      items={items}
+                    />
+                  )}
                 </View>
-                {n.pinned && (
-                  <View style={styles.pinTag}>
-                    <Icon name="pin" size={12} color="#B95E00" />
-                    <Text style={styles.pinTagText}>고정</Text>
-                  </View>
-                )}
+                <Text style={styles.body}>{n.body}</Text>
               </View>
-              <Text style={styles.body}>{n.body}</Text>
-              {(canManage || n.can_delete) && (
-                <View style={styles.actions}>
-                  {canManage && (
-                    <Pressable onPress={() => togglePin(n)} hitSlop={8}>
-                      <Text style={styles.actionBlue}>{n.pinned ? '고정 해제' : '맨 위에 고정'}</Text>
-                    </Pressable>
-                  )}
-                  {n.can_delete && (
-                    <Pressable onPress={() => remove(n)} hitSlop={8}>
-                      <Text style={styles.actionRed}>삭제</Text>
-                    </Pressable>
-                  )}
-                </View>
-              )}
-            </View>
-          ))}
+            );
+          })}
 
           {list.length === 0 && (
             <View style={styles.empty}>
@@ -212,7 +278,25 @@ export default function TeamNoticeListScreen() {
           )}
         </View>
       </BottomSheet>
-    </View>
+
+      {/* ★ v18.78 — 신고·차단·고정·삭제 결과 토스트(REPORT_SHEET_DONE · TEAM_NOTICE_BLOCKED) — 공지 쓰기 버튼보다 위에 */}
+      <ModerationToast message={toast} onPress={hideToast} />
+      <ReportSheet
+        visible={repOpen && !!rep}
+        targetType="team_notice"
+        targetId={rep?.id ?? 0}
+        name={rep?.author?.name ?? '알 수 없음'}
+        onClose={() => setRepOpen(false)}
+        onDone={onReported}
+      />
+      <BlockConfirmDialog
+        visible={blkOpen && !!blk}
+        userId={blk?.id ?? 0}
+        name={blk?.name ?? ''}
+        onClose={() => setBlkOpen(false)}
+        onDone={onBlocked}
+      />
+    </ActionMenuHost>
   );
 }
 
@@ -229,9 +313,7 @@ const styles = StyleSheet.create({
   pinTag: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 22, paddingHorizontal: 7, borderRadius: 6, backgroundColor: '#FFF2E2' },
   pinTagText: { fontSize: 11, fontWeight: '700', color: '#B95E00' },
   body: { fontSize: 14, lineHeight: 23, color: colors.textPrimary },
-  actions: { flexDirection: 'row', gap: 14, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.borderHairline },
-  actionBlue: { fontSize: 13, fontWeight: '700', color: colors.primaryDark },
-  actionRed: { fontSize: 13, fontWeight: '700', color: colors.danger },
+  more: { marginTop: -6, marginRight: -8 }, // ★ v18.78 ⋯ 버튼(디자인 margin -6px -8px 0 0)
   empty: { alignItems: 'center', gap: 10, paddingVertical: 70, paddingHorizontal: 20 },
   emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.textPrimary },
   emptyDesc: { fontSize: 14, color: colors.textSecondary, lineHeight: 22, textAlign: 'center' },

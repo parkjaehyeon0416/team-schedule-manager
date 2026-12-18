@@ -13,7 +13,6 @@ use App\Support\UploadGuard;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * 현장 사진 관리 컨트롤러
@@ -387,22 +386,7 @@ class PhotoController extends Controller implements HasMiddleware
      */
     private function deletePhoto(SiteFile $photo): void
     {
-        if ($photo->photo_category === 'before') {
-            SiteFile::where('paired_with_id', $photo->id)
-                ->update(['paired_with_id' => null]);
-        }
-
-        $photo->delete(); // SoftDelete
-
-        if ($photo->file_path) {
-            try {
-                Storage::disk('public')->delete($photo->file_path);
-                // 보고서 PDF용으로 줄여 둔 사진(비공개 폴더)도 같이
-                ReportPhotoCache::forget((int) $photo->id);
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('사진 파일 삭제 실패', ['photo_id' => $photo->id, 'error' => $e->getMessage()]);
-            }
-        }
+        $photo->deleteWithFile(); // ★ v18.78 — 내용은 SiteFile::deleteWithFile로 옮김(팀 앨범 삭제와 같이 씀)
     }
 
     /**

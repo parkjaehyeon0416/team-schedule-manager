@@ -13,6 +13,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
 import AppHeader from '../components/AppHeader';
 import LoadFailed from '../components/LoadFailed';
+import { BottomSheet } from '../components/TeamUi';
 import { getQuote, updateQuoteStatus, approveQuote, deleteQuote } from '../api/quoteApi';
 import type { Quote } from '../types/api';
 import { formatMoney } from '../utils/format';
@@ -36,6 +37,8 @@ export default function QuoteDetailScreen() {
   // ★ v18.71 — … 메뉴는 헤더 바로 아래(헤더 높이 = 56 + 위쪽 안전 영역). 예전 고정 54는 아이폰에서 다이내믹 아일랜드 높이만큼 위로 올라가 헤더를 덮었음
   const insets = useSafeAreaInsets();
   const [datePickerVisible, setDatePickerVisible] = useState(false);
+  // ★ v18.78 — 아이폰 날짜 시트에서 고르는 중인 날짜([확인]을 눌러야 승인 확인으로 넘어감)
+  const [iosDraftDate, setIosDraftDate] = useState(new Date());
 
   const load = useCallback(() => {
     setLoading(true);
@@ -85,7 +88,7 @@ export default function QuoteDetailScreen() {
     if (!quote.desired_date) {
       Alert.alert('희망 시공일 필요', '완료 처리하려면 먼저 시공 희망일을 선택해야 합니다.', [
         { text: '취소', style: 'cancel' },
-        { text: '날짜 선택', onPress: () => setDatePickerVisible(true) },
+        { text: '날짜 선택', onPress: () => { setIosDraftDate(new Date()); setDatePickerVisible(true); } },
       ]);
       return;
     }
@@ -137,17 +140,53 @@ export default function QuoteDetailScreen() {
           <Pressable style={styles.menuItem} onPress={handleDelete}><Text style={[styles.menuItemText, { color: colors.danger }]}>삭제</Text></Pressable>
         </View>
       )}
-      {datePickerVisible && (
+      {Platform.OS === 'android' && datePickerVisible && (
         <DateTimePicker
           value={new Date()}
           mode="date"
           display="default"
           locale="ko-KR"
-          onChange={(_e, d) => {
-            setDatePickerVisible(Platform.OS === 'ios');
-            if (d) confirmApprove(dayjs(d).format('YYYY-MM-DD'));
+          onChange={(e, d) => {
+            setDatePickerVisible(false);
+            // ★ v18.78 — 취소·뒤로가기로 닫아도 onChange(dismissed, 오늘)가 와서 오늘 날짜로 승인 확인 창이 뜨던 것. 고른 경우에만
+            if (!d || e.type !== 'set') return;
+            confirmApprove(dayjs(d).format('YYYY-MM-DD'));
           }}
         />
+      )}
+      {/* ★ v18.78 — 아이폰은 아래 시트(달력 + [취소]/[확인]). 예전엔 헤더 아래 작은 날짜 버튼(compact)이 계속 남고,
+          달력을 닫기만 해도 onChange(dismissed, 오늘)가 와서 오늘 날짜로 승인 확인 창이 떴음(날짜를 고르면 두 번).
+          themeVariant="light" — 다크 모드 아이폰에서 흰 시트 위 달력 글자가 흰색이 되지 않게 */}
+      {Platform.OS === 'ios' && (
+        <BottomSheet visible={datePickerVisible} onClose={() => setDatePickerVisible(false)} label="시공 희망일 선택">
+          <Text style={styles.sheetTitle}>시공 희망일</Text>
+          <DateTimePicker
+            value={iosDraftDate}
+            mode="date"
+            display="inline"
+            locale="ko-KR"
+            themeVariant="light"
+            accentColor={colors.primaryDark}
+            style={styles.inlinePicker}
+            onChange={(e, d) => {
+              if (e.type === 'set' && d) setIosDraftDate(d);
+            }}
+          />
+          <View style={styles.footerRow}>
+            <Pressable style={styles.sheetCancelBtn} onPress={() => setDatePickerVisible(false)} accessibilityRole="button">
+              <Text style={styles.sheetCancelText}>취소</Text>
+            </Pressable>
+            <Pressable
+              style={{ flex: 1 }}
+              onPress={() => { setDatePickerVisible(false); confirmApprove(dayjs(iosDraftDate).format('YYYY-MM-DD')); }}
+              accessibilityRole="button"
+            >
+              <LinearGradient colors={[colors.primaryLight, colors.primaryDark]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.previewBtn}>
+                <Text style={styles.previewBtnText}>확인</Text>
+              </LinearGradient>
+            </Pressable>
+          </View>
+        </BottomSheet>
       )}
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.headerCard}>
@@ -248,4 +287,10 @@ const styles = StyleSheet.create({
   editBtnText: { fontSize: 15, fontWeight: '700', color: colors.primaryDark },
   previewBtn: { height: 48, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   previewBtnText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+
+  // ★ v18.78 — 아이폰 날짜 시트([확인]은 아래 미리보기 버튼과 같은 모양)
+  sheetTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
+  inlinePicker: { alignSelf: 'center' },
+  sheetCancelBtn: { flex: 1, height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  sheetCancelText: { fontSize: 15, fontWeight: '700', color: '#3B4F70' },
 });

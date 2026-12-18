@@ -17,6 +17,8 @@ export const ROLE_COLORS: Record<string, [string, string]> = {
   '부팀장': ['#E8F3FF', '#0A6CE0'],
   '팀원': ['#EEF2F7', '#5F7290'],
   '나간 팀원': ['#F3F4F6', '#8A96A8'],
+  // ★ v18.78 — 역할은 아니지만 모양이 역할 태그와 같아서 함께 둠: 팀원 목록의 '차단함' 표시(TEAM_DETAIL_BLOCKED)
+  '차단함': ['#FFECEC', '#E5484D'],
 };
 
 /** users.avatar_color의 DB 기본값 — 아무도 고르지 않은 값이라 '고른 색 없음'으로 봄 */

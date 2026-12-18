@@ -36,10 +36,11 @@ export default function BottomTabNavigator() {
   const refreshUnread = useNotificationStore(s => s.refreshUnread);
   useFocusEffect(useCallback(() => { refreshUnread(); }, [refreshUnread]));
   // ★ v18.76 — 앱이 다시 앞으로 올 때도 배지 갱신(포커스 이벤트는 앱 복귀 때 안 생김)
+  //   ★ v18.78 — 백그라운드에서 돌아올 때만. 아이폰은 권한 창·제어 센터·Face ID·Apple 로그인 창만 떴다 닫혀도 inactive→active가 옴
   useEffect(() => {
     let prev = AppState.currentState;
     const sub = AppState.addEventListener('change', next => {
-      if (next === 'active' && prev !== 'active') refreshUnread();
+      if (next === 'active' && prev === 'background') refreshUnread();
       prev = next;
     });
     return () => sub.remove();

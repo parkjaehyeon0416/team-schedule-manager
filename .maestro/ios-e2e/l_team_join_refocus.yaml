@@ -1,0 +1,35 @@
+# (l) ★ v18.78 홈 › 팀관리 › 코드로 참여 → 초대 코드 3자리 입력 → Enter로 키보드 내림
+#   → 코드 칸을 다시 눌러 키보드 열기 → 나머지 3자리 이어 입력 → 6자리(없는 코드)라 "유효하지 않거나 만료" 안내 → ←
+#   (TeamJoinScreen: 보이지 않는 입력창이 코드 칸 줄 위에 겹쳐 있음 — 키보드를 내린 뒤 칸을 누르면 다시 열려야 함)
+appId: com.workmatekr.app
+name: l_team_join_refocus
+---
+- runFlow: common/ensure-home.yaml
+- tapOn: "팀관리"
+- extendedWaitUntil:
+    visible: "내 팀 1"
+    timeout: 20000
+- tapOn: ".*코드로 참여.*"
+- extendedWaitUntil:
+    visible: "초대 코드 입력"
+    timeout: 15000
+- runFlow: common/system-dialogs.yaml
+# 화면이 뜨면 입력창에 바로 포커스(autoFocus)
+- inputText: "QZQ"
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: l_01_code_partial_keyboard_closed
+
+# 코드 칸 줄 안(두 번째 칸 "Z")을 누름 — 안내 글 위쪽으로 한정해 키보드 글쇠 "Z"와 헷갈리지 않게
+- tapOn:
+    text: "Z"
+    above: "팀에 참여하면.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- inputText: "ZQZ"
+- extendedWaitUntil:
+    visible: ".*유효하지 않거나 만료.*"
+    timeout: 15000
+- takeScreenshot: l_02_code_full_invalid
+- runFlow: common/back.yaml

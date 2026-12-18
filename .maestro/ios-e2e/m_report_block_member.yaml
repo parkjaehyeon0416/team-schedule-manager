@@ -1,0 +1,93 @@
+# (m) ★ v18.78 신고·차단(Apple 1.2) — 홈 › 팀관리 › 팀 상세 › 팀원(윤샘플) 시트 → [윤샘플님 신고하기] → 신고 시트("사용자 · 윤샘플")
+#   → 사유 [스팸 · 광고] → [신고하기] → 시트 닫힘(실패하면 시트 안 빨간 글씨로 남음) → 다시 시트 → [윤샘플님 차단하기]
+#   → "윤샘플님을 차단할까요?" → [차단] → 팀원 줄에 '차단함' → 내정보 › 차단한 사용자(1명) → [차단 해제] → 빈 상태
+#   끝에서 차단을 풀어 원래대로 돌려 둠(뒤 흐름 c·d·z·a*와 다시 돌리기에 영향 없음). 시드 그대로(윤샘플 = 일반 팀원)
+#   토스트('신고가 접수됐어요')는 2.2초뿐이라 기다림은 optional — 확실한 확인은 시트 닫힘 · '차단함' 표시 · 빈 상태
+appId: com.workmatekr.app
+name: m_report_block_member
+---
+- runFlow: common/ensure-home.yaml
+- tapOn: "팀관리"
+- extendedWaitUntil:
+    visible: "내 팀 1"
+    timeout: 20000
+- tapOn: ".*${TEAM_NAME}.*"
+- extendedWaitUntil:
+    visible: "팀원 3"
+    timeout: 20000
+
+# ── 신고 (TEAM_DETAIL_REPORT_USER) ──
+- scrollUntilVisible:
+    element: ".*윤샘플.*"
+    direction: DOWN
+    timeout: 10000
+- tapOn: ".*윤샘플.*"
+- extendedWaitUntil:
+    visible: "윤샘플님 신고하기"
+    timeout: 15000
+- assertVisible: "윤샘플님 차단하기"
+- takeScreenshot: m_01_member_sheet_report_block
+- tapOn: "윤샘플님 신고하기"
+# 시트가 닫힌 뒤(MODAL_SWAP_DELAY) 신고 시트가 올라옴
+- extendedWaitUntil:
+    visible: "사용자 · 윤샘플"
+    timeout: 15000
+- takeScreenshot: m_02_report_sheet
+- tapOn: "스팸 · 광고"
+# 제목 "신고하기"와 헷갈리지 않게 안내 글 아래의 [신고하기] 버튼
+- tapOn:
+    text: "신고하기"
+    below: ".*신고 내용은 운영자에게.*"
+- extendedWaitUntil:
+    visible: "신고가 접수됐어요"
+    timeout: 5000
+    optional: true
+- takeScreenshot: m_03_report_done_toast
+- extendedWaitUntil:
+    notVisible: "사용자 · 윤샘플"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# ── 차단 (TEAM_DETAIL_BLOCK → TEAM_DETAIL_BLOCKED) ──
+- tapOn: ".*윤샘플.*"
+- extendedWaitUntil:
+    visible: "윤샘플님 차단하기"
+    timeout: 15000
+- tapOn: "윤샘플님 차단하기"
+- extendedWaitUntil:
+    visible: "윤샘플님을 차단할까요?"
+    timeout: 15000
+- takeScreenshot: m_04_block_confirm
+- tapOn: "차단"
+# 차단해도 팀원 목록에서 빠지지 않고 '차단함' 표시(토스트 "윤샘플님을 차단했어요"에는 '차단함'이 없음)
+- extendedWaitUntil:
+    visible: ".*윤샘플.*차단함.*"
+    timeout: 15000
+- takeScreenshot: m_05_member_blocked_tag
+
+# ── 내정보 › 차단한 사용자 → 차단 해제 (BLOCKED_USERS → BLOCKED_USERS_EMPTY) ──
+- runFlow: common/ensure-home.yaml
+- tapOn: "내정보, tab, 5 of 5"
+- extendedWaitUntil:
+    visible: "프로필 설정.*"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "차단한 사용자.*"
+    direction: DOWN
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "차단한 사용자.*1명.*"
+    timeout: 10000
+- tapOn: "차단한 사용자.*"
+- extendedWaitUntil:
+    visible: "차단한 사용자 1명"
+    timeout: 20000
+- assertVisible: "${TEAM_NAME} · .* 차단"
+- takeScreenshot: m_06_blocked_users
+- tapOn: "윤샘플 차단 해제"
+- extendedWaitUntil:
+    visible: "차단한 사용자가 없어요"
+    timeout: 15000
+- takeScreenshot: m_07_unblocked_empty
+- runFlow: common/back.yaml

@@ -1,0 +1,78 @@
+# (j) ★ v18.78 홈 › 가운데 + › 일정 등록 — 작성 중 나가기 확인("작성을 그만둘까요?")
+#   아무것도 안 쓰고 ← → 확인 창 없이 닫힘 / 제목을 쓰고 ← → 확인 창 → [계속 작성] → 쓴 글자 그대로
+#   공수 칸에 0.55 → 소수 한 자리까지만 받아 0.5 / 시트를 위에서 아래로 끌어 내리기 → 확인 창 → [나가기]
+#   가운데 + 탭은 글자가 없어 접근성 이름이 ", tab, 3 of 5"(React Navigation)
+appId: com.workmatekr.app
+name: j_schedule_discard_confirm
+---
+- runFlow: common/ensure-home.yaml
+- tapOn: ".*tab, 3 of 5"
+- extendedWaitUntil:
+    visible: "무엇을 등록할까요?"
+    timeout: 10000
+- tapOn: "일정 등록.*"
+- extendedWaitUntil:
+    visible: "팀 일정"
+    timeout: 20000
+- takeScreenshot: j_01_schedule_create_empty
+# 아무것도 안 썼으면 ← 한 번에 확인 창 없이 홈으로
+- runFlow: common/back.yaml
+- assertNotVisible: "작성을 그만둘까요?"
+- extendedWaitUntil:
+    visible: "팀관리"
+    timeout: 15000
+
+# 다시 열어 제목 입력 → ← → 확인 창
+- tapOn: ".*tab, 3 of 5"
+- extendedWaitUntil:
+    visible: "무엇을 등록할까요?"
+    timeout: 10000
+- tapOn: "일정 등록.*"
+- extendedWaitUntil:
+    visible: "팀 일정"
+    timeout: 20000
+- tapOn: "일정을 입력하세요"
+- runFlow: common/system-dialogs.yaml
+- inputText: "E2E discard"
+- tapOn: "←"
+- extendedWaitUntil:
+    visible: "작성을 그만둘까요?"
+    timeout: 10000
+- assertVisible: ".*입력한 내용이 저장되지 않아요.*"
+- takeScreenshot: j_02_discard_confirm_back
+- tapOn: "계속 작성"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible: "작성을 그만둘까요?"
+- assertVisible: "E2E discard"
+
+# 공수 칸: 0.55를 넣어도 소수 한 자리까지만(0.5). 키보드에 가리지 않게 칸을 화면 가운데로 올린 뒤 누름
+- scrollUntilVisible:
+    element:
+      id: "schedule-work-units"
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn:
+    id: "schedule-work-units"
+- eraseText: 10
+- inputText: "0.55"
+- assertVisible: "0.5"
+- assertNotVisible: "0.55"
+- takeScreenshot: j_03_work_units_one_decimal
+
+# 시트를 위(머리 부분)에서 아래로 끌어 내림 → 작성 중이라 닫히지 않고 확인 창
+- swipe:
+    start: "50%, 10%"
+    end: "50%, 85%"
+    duration: 600
+- extendedWaitUntil:
+    visible: "작성을 그만둘까요?"
+    timeout: 10000
+- takeScreenshot: j_04_discard_confirm_swipe_down
+- tapOn: "나가기"
+- extendedWaitUntil:
+    visible: "팀관리"
+    timeout: 15000
+- assertNotVisible: "작성을 그만둘까요?"
+- takeScreenshot: j_05_home_after_leave

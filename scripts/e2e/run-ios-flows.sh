@@ -47,7 +47,7 @@ reload_backend() {
   (cd "$BACKEND" && php artisan config:clear > /dev/null)
   sleep 4
   wait_backend
-  echo "[env] version policy now: $(curl -fsS 'http://127.0.0.1:8000/api/app/version?platform=ios&version=1.1.0')"
+  echo "[env] version policy now: $(curl -fsS 'http://127.0.0.1:8000/api/app/version?platform=ios&version=1.1.1')"
 }
 
 run_flow() {
@@ -170,13 +170,19 @@ if [ -f "$FLOWS/VIDEO_MODE" ]; then
   exit 0
 fi
 
-# 기본: 최소 1.0.0 · 최신 1.1.0(= 앱 버전) → 업데이트 안내 없음
+# 기본: 최소 1.0.0 · 최신 1.1.1(= 앱 버전, ★ v18.78) → 업데이트 안내 없음
 run_flow e_signup_phone_verify
 run_flow b_login_tabs_profile_appinfo
 run_flow f_login_links_reauth
 run_flow g_team_kick_invite
 run_flow h_business_card_public
 run_flow i_quote_approve_notice
+# ★ v18.78 — 작성 중 나가기 확인(일정·현장) · 초대 코드 칸 다시 눌러 이어 입력
+run_flow j_schedule_discard_confirm
+run_flow k_site_discard_swipe
+run_flow l_team_join_refocus
+# ★ v18.78 — 신고·차단(Apple 1.2): 팀원 신고 → 차단 → 내정보 › 차단한 사용자에서 해제(끝에 원래대로 돌려 둠)
+run_flow m_report_block_member
 
 # 선택 업데이트: 최신 1.2.0 + 안내 3줄
 set_env APP_LATEST_VERSION_IOS 1.2.0
@@ -191,7 +197,7 @@ run_flow d_required_update
 
 # 원래대로
 set_env APP_MIN_VERSION_IOS 1.0.0
-set_env APP_LATEST_VERSION_IOS 1.1.0
+set_env APP_LATEST_VERSION_IOS 1.1.1
 set_env APP_UPDATE_MESSAGE '""'
 reload_backend
 kill_web_auth   # d에서 [업데이트하기]가 연 Safari 정리

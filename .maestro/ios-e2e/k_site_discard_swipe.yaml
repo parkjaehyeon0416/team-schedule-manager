@@ -1,0 +1,65 @@
+# (k) ★ v18.78 홈 › 가운데 + › 현장 등록 → 현장명 입력 → 화면 왼쪽 끝에서 밀어 뒤로가기 → 확인 창("작성을 그만둘까요?")
+#   [계속 작성] → 쓴 글자 그대로 → 시작일 [날짜 선택] → 아이폰 날짜 고르기 창(캡처) → [취소] → ← → 확인 창 → [나가기]
+appId: com.workmatekr.app
+name: k_site_discard_swipe
+---
+- runFlow: common/ensure-home.yaml
+- tapOn: ".*tab, 3 of 5"
+- extendedWaitUntil:
+    visible: "무엇을 등록할까요?"
+    timeout: 10000
+- tapOn: "현장 등록.*"
+- extendedWaitUntil:
+    visible: "현장명을 입력하세요"
+    timeout: 20000
+- takeScreenshot: k_01_site_create_empty
+- tapOn: "현장명을 입력하세요"
+- runFlow: common/system-dialogs.yaml
+- inputText: "E2E site"
+# 키보드 내리기 — 한 줄 입력칸은 Enter(완료)로 닫힘, 남아 있으면 hideKeyboard
+- pressKey: Enter
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# 화면 왼쪽 끝에서 오른쪽으로 밀기(iOS 뒤로가기 제스처) → 작성 중이라 닫히지 않고 확인 창
+- swipe:
+    start: "1%, 50%"
+    end: "85%, 50%"
+    duration: 500
+- extendedWaitUntil:
+    visible: "작성을 그만둘까요?"
+    timeout: 10000
+- takeScreenshot: k_02_discard_confirm_edge_swipe
+- tapOn: "계속 작성"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible: "작성을 그만둘까요?"
+- assertVisible: "E2E site"
+
+# 시작일 [날짜 선택](첫 번째) → 아이폰 날짜 고르기 창 → [취소]가 있으면 닫기
+- tapOn:
+    text: "날짜 선택"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: k_03_ios_date_sheet
+- runFlow:
+    when:
+      visible: "취소"
+    commands:
+      - tapOn: "취소"
+      - waitForAnimationToEnd:
+          timeout: 3000
+
+# ← → 확인 창 → [나가기] → 홈
+- tapOn: "←"
+- extendedWaitUntil:
+    visible: "작성을 그만둘까요?"
+    timeout: 10000
+- tapOn: "나가기"
+- extendedWaitUntil:
+    visible: "팀관리"
+    timeout: 15000
+- assertNotVisible: "작성을 그만둘까요?"
+- takeScreenshot: k_04_home_after_leave

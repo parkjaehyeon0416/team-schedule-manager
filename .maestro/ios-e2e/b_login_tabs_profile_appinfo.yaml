@@ -49,7 +49,7 @@ name: b_login_tabs_profile_appinfo
 
 - tapOn: "앱 정보.*"
 - extendedWaitUntil:
-    visible: ".*현재 버전 v1\\.1\\.0.*"
+    visible: ".*현재 버전 v1\\.1\\.1.*"
     timeout: 20000
 - takeScreenshot: b_07_app_info
 - scrollUntilVisible:

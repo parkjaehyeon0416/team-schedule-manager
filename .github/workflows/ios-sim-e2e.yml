@@ -178,9 +178,9 @@ jobs:
           SMS_DRIVER=log
           PLAN_LAUNCH_FREE=true
           APP_MIN_VERSION_ANDROID=1.0.0
-          APP_LATEST_VERSION_ANDROID=1.1.0
+          APP_LATEST_VERSION_ANDROID=1.1.1
           APP_MIN_VERSION_IOS=1.0.0
-          APP_LATEST_VERSION_IOS=1.1.0
+          APP_LATEST_VERSION_IOS=1.1.1
           APP_UPDATE_MESSAGE=""
           APP_STORE_URL=
           APP_STORE_URL_IOS=
@@ -201,7 +201,7 @@ jobs:
           nohup env PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port=8000 > "$RESULTS/logs/artisan-serve.log" 2>&1 &
           for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8000/up && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/up > /dev/null
-          curl -fsS "http://127.0.0.1:8000/api/app/version?platform=ios&version=1.1.0"; echo
+          curl -fsS "http://127.0.0.1:8000/api/app/version?platform=ios&version=1.1.1"; echo
 
       - name: Seed fictional data (random passwords, job-only file)
         run: |

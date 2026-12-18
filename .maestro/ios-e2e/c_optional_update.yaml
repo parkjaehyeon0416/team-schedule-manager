@@ -1,5 +1,5 @@
 # (c) 선택 업데이트 — 로컬 서버 설정 APP_LATEST_VERSION_IOS=1.2.0 + APP_UPDATE_MESSAGE(3줄)일 때(워크플로가 바꿔 둠)
-#   앱(1.1.0)을 켜면 스플래시 뒤 "새 버전이 나왔어요 · 1.1.0 → 1.2.0" 시트 → [나중에] → 토스트 → 앱 정보에 새 버전 표시 → 다시 켜면 또 뜸
+#   앱(1.1.1)을 켜면 스플래시 뒤 "새 버전이 나왔어요 · 1.1.1 → 1.2.0" 시트 → [나중에] → 토스트 → 앱 정보에 새 버전 표시 → 다시 켜면 또 뜸
 appId: com.workmatekr.app
 name: c_optional_update
 ---
@@ -10,7 +10,7 @@ name: c_optional_update
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000
-- assertVisible: ".*1\\.1\\.0 → 1\\.2\\.0.*"
+- assertVisible: ".*1\\.1\\.1 → 1\\.2\\.0.*"
 - assertVisible: "바뀐 점"
 - assertVisible: "회원가입 휴대폰 인증이 추가됐어요"
 - takeScreenshot: c_01_optional_update_sheet
@@ -22,7 +22,7 @@ name: c_optional_update
 - takeScreenshot: c_02_later_toast
 - assertNotVisible: "새 버전이 나왔어요"
 
-# 앱 정보: "현재 버전 v1.1.0 · 새 버전 v1.2.0 나왔어요" + [업데이트]
+# 앱 정보: "현재 버전 v1.1.1 · 새 버전 v1.2.0 나왔어요" + [업데이트]
 - runFlow:
     when:
       visible: "아이디 찾기"

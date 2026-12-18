@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 
 /**
@@ -29,10 +29,16 @@ export function useDiscardConfirm(values: unknown, ready = true): () => void {
       navigation.dispatch(data.action);
       return;
     }
-    Alert.alert('작성을 그만둘까요?', '입력한 내용이 저장되지 않아요.', [
-      { text: '계속 작성', style: 'cancel' },
-      { text: '나가기', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
-    ]);
+    const ask = () =>
+      Alert.alert('작성을 그만둘까요?', '입력한 내용이 저장되지 않아요.', [
+        { text: '계속 작성', style: 'cancel' },
+        { text: '나가기', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      ]);
+    // ★ v18.78 — 아이폰에서 화면 왼쪽 끝을 밀어 뒤로가기(네이티브가 막고 POP으로 알려 줌)는 화면 전환을 되돌리는 중이라
+    //   바로 띄우면 확인 창이 안 뜰 수 있음(시뮬레이터 점검에서 밀어도 아무 창이 안 떴음) → 되돌리기가 끝난 뒤 띄움.
+    //   헤더 ←(GO_BACK)·안드로이드 뒤로는 그대로 바로
+    if (Platform.OS === 'ios' && data.action.type === 'POP') setTimeout(ask, 450);
+    else ask();
   });
 
   return () => {

@@ -1,7 +1,8 @@
 # App Store 심사 메모 — 1.1.1 업데이트 제출용 (2026-12-18 작성)
 
 > 1.1.0 (12)는 승인됨(12-18). 1.1.1 = 신고·차단 화면(Apple 1.2) + 아이폰 수정. 아래 영어 본문을 **1.1.1 버전 페이지 › 앱 심사 정보 › 메모**에 넣는다(약 1,900자, 애플 한도 4,000자).
-> 제출 전에 사장님이 할 일: ① `<비밀번호>` 채우기(이 파일에는 적지 말 것) ② 심사용 계정의 팀에 **다른 팀원이 쓴 공지 1개 + 다른 팀원이 올린 앨범 사진 1장**이 있어야 심사관이 ⋯ 신고·차단 메뉴를 볼 수 있음(내 글·내 사진에는 신고 메뉴가 안 나옴) → 준비한 뒤 `<팀 이름>` 채우기
+> 제출 전에 사장님이 할 일: `<비밀번호>` 채우기(이 파일에는 적지 말 것)
+> 심사용 팀 준비 완료(2026-12-18, 실서버 DB에 직접 넣음 — 넣기 전 백업 /data/backups/workmate/db_20261218_1731.sql.gz): 심사용 계정(id 3)이 팀장인 **테스트팀**(team 3)에 예시 팀원 **김민준**(user 35, review-member@workmatekr.com, 부팀장, 비밀번호 아무도 모름 = 로그인 불가)이 쓴 공지(team_notices 2) + 팀 현장 **한빛아파트**(site 8)의 시공 전 사진(site_files 1, 서버에서 그린 그림). 심사용 계정 입장에서 공지·사진 모두 can_report·can_block true 확인. 심사가 끝나도 그대로 두면 다음 심사에도 쓸 수 있음
 > 팀장 · 부팀장 사진 바로 삭제는 1.1.1에 들어감(12-18 구현) → 아래 본문에 반영함.
 
 ```
@@ -9,7 +10,7 @@ Hello App Review team,
 
 What's new in 1.1.1: in-app reporting and blocking (Guideline 1.2), and fixes for the date picker, the invite-code input and PDF report creation on iPhone.
 
-Demo account: workmatekr+review@gmail.com / password: <비밀번호> (tap "로그인" on the login screen; no SMS or 2-step verification). The account leads the team "<팀 이름>", which already has a notice and an album photo posted by another member so reporting and blocking can be tried.
+Demo account: workmatekr+review@gmail.com / password: <비밀번호> (tap "로그인" on the login screen; no SMS or 2-step verification). The account leads several test teams; please open 홈 (Home) > 팀관리 (Teams) > "테스트팀". Another member of that team, 김민준 (sub-leader), has posted a notice (팀 공지) and a photo (현장 앨범 (Site album) > 한빛아파트), so reporting and blocking can be tried there.
 
 User-generated content (Guideline 1.2)
 - A private work tool, not a community: no public feed, chat or comments, and no way to find or contact strangers. Workers join a team only with an invite code the leader sends; it expires in 7 days.

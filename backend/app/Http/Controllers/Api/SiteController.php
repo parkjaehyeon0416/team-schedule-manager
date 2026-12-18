@@ -31,7 +31,10 @@ class SiteController extends Controller implements HasMiddleware
         $sites = Site::forUser($user, $scope)
             ->orderByDesc('id')
             ->get();
-        $sites->each(fn(Site $s) => $s->can_edit = $s->canEditBy($user));
+        // ★ v18.78 — foreach로: each(fn() => $x->a = false)는 콜백이 false를 돌려줘 반복이 멈춤(첫 "수정 불가" 뒤 현장에 can_edit가 빠졌음)
+        foreach ($sites as $s) {
+            $s->can_edit = $s->canEditBy($user);
+        }
 
         return ApiResponse::success($sites, '현장 목록 조회 성공');
     }

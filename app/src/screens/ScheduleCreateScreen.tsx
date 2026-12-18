@@ -51,7 +51,9 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
   const [teams, setTeams] = useState<Team[] | null>(null);
   // ★ v18.44 — 팀 일정은 "그 팀에서" 팀장일 때만 등록 가능(활성 팀과 무관). 팀원으로만 있는 팀은
   //   목록에 안 나오고, 팀장인 팀이 하나도 없으면 개인 일정으로만 저장됨.
-  const leaderTeams = (teams ?? []).filter(t => t.is_leader);
+  // ★ v18.78 QA — 부팀장도(서버 can_assign = 팀장 || 부팀장, User::canAssignIn). 팀장이 부팀장을 지정할 때
+  //   "팀 일정 배정 권한이 생겨요"라고 알려 주는데 이 화면은 팀장만 팀을 고를 수 있었음
+  const leaderTeams = (teams ?? []).filter(t => t.is_leader || t.can_assign);
   const hasTeam = leaderTeams.length > 0;
   const memberOnly = !!teams && teams.length > 0 && !hasTeam;
 
@@ -95,7 +97,10 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
   // 내 단가 설정의 기본 일급 — 저장한 적 있을 때만 (공정별 단가가 없을 때 대신 씀)
   const [baseWage, setBaseWage] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [loadingData, setLoadingData] = useState(isEditMode);
+  // ★ v18.78 — 등록 화면도 초기 불러오기(기본 일급·팀·미리 고른 현장)가 끝날 때까지 로딩 표시.
+  //   예전엔 등록 화면은 바로 폼을 보여 줘서, 그사이 친 글자가 '나갈 때 확인'의 기준값에 섞여 들어가
+  //   뒤로가기 하면 확인 없이 사라졌음
+  const [loadingData, setLoadingData] = useState(true);
   // ★ v18.76 — 기본 일급·수정 모드 값·미리 고른 현장을 다 채운 뒤에 true(이때 값을 기준으로 '바뀌었는지' 판단)
   const [ready, setReady] = useState(false);
 
@@ -121,7 +126,7 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
         setWageSettings(wageData);
         setTeams(teamList);
         // 기본 팀: 활성 팀에서 팀장이면 그 팀, 아니면 내가 팀장인 첫 팀
-        const led = teamList.filter(t => t.is_leader);
+        const led = teamList.filter(t => t.is_leader || t.can_assign); // ★ v18.78 QA 부팀장 포함
         const defaultTeam = led.find(t => t.is_active) ?? led[0];
         if (defaultTeam) {
           setTeamId(defaultTeam.id);
@@ -316,7 +321,7 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
         )}
 
         {memberOnly && (
-          <Text style={styles.hint}>팀 일정은 팀장만 등록할 수 있어요. 이 일정은 나만 보는 개인 일정으로 저장돼요.</Text>
+          <Text style={styles.hint}>팀 일정은 팀장 · 부팀장만 등록할 수 있어요. 이 일정은 나만 보는 개인 일정으로 저장돼요.</Text>
         )}
 
         <View style={styles.field}>
@@ -443,6 +448,7 @@ export default function ScheduleCreateScreen({ navigation: navProp, route }: any
                 value={workUnitsText}
                 onChangeText={t => { const v = t.replace(',', '.'); if (/^\d{0,2}(\.\d?)?$/.test(v)) setWorkUnitsText(v); }}
                 keyboardType="decimal-pad"
+                testID="schedule-work-units" // ★ v18.78 — E2E에서 공수 칸 찾기용
               />
             </View>
           </View>

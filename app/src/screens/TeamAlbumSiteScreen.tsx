@@ -4,16 +4,23 @@
  * 오른쪽 위 카메라: 이 현장을 수정할 수 있는 사람(팀장·부팀장·개인 현장 주인)만 사진 올리기.
  * ★ v18.66 — 갤러리에서 여러 장(최대 10장)을 골라 같은 단계로 한꺼번에 올림. 단계 고르기는 안드로이드 Alert가
  *   버튼을 3개까지만 보여줘서(기타·취소가 안 보였음) 아래에서 올라오는 선택 창으로 바꿈.
+ * ★ v18.78 — 크게 보기 머리줄 ⋯ 메뉴(TEAM_ALBUM_VIEWER_MENU): 남이 올린 사진만(can_report · can_block)
+ *   [신고하기] → 신고 시트(TEAM_ALBUM_REPORT, 사진 신고) · [올린 사람 차단하기] → 차단 확인 → 크게 보기를 닫고 다시 불러오기.
+ *   신고 시트·차단 창은 크게 보기 Modal의 자식으로 그림(iOS는 Modal 위에 형제 Modal을 띄우면 안 뜸).
+ * ★ v18.78 — 사진 삭제(TEAM_ALBUM_VIEWER_MENU_LEADER · _MINE · TEAM_ALBUM_DELETE_CONFIRM · TEAM_ALBUM_DELETED):
+ *   팀장·부팀장은 누구 사진이든, 팀원은 자기가 올린 사진만(서버 can_delete). ⋯ 메뉴 맨 위 [사진 삭제](빨강) —
+ *   남의 사진이면 회색 띠 아래 [신고하기] · [올린 사람 차단하기]. 확인 창 → 삭제 → 크게 보기 닫고 목록에 "사진을 삭제했어요".
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Image, Modal, Alert, Platform, PermissionsAndroid, Dimensions } from 'react-native';
 import { useRoute } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import ViewShot from 'react-native-view-shot';
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import dayjs from 'dayjs';
 import AppHeader from '../components/AppHeader';
-import { getTeamAlbumPhotos } from '../api/teamApi';
+import { getTeamAlbumPhotos, deleteTeamAlbumPhoto } from '../api/teamApi';
 import type { AlbumPhoto, AlbumPhotoPage, PhotoStage } from '../api/teamApi';
 import { uploadSitePhoto } from '../api/siteApi';
 import { SERVER_BASE_URL } from '../api/axiosInstance';
@@ -23,6 +30,10 @@ import { uploadSequentially, showUploadSummary } from '../utils/uploadPhotos';
 import { Avatar } from '../components/TeamUi';
 import ModalBottomSafeArea, { MODAL_UNDER_SYSTEM_BARS } from '../components/ModalBottomSafeArea';
 import { useLightStatusBarWhile } from '../components/FocusStatusBar';
+import {
+  ReportSheet, BlockConfirmDialog, PhotoDeleteDialog, ActionMenuHost, MoreButton, reportBlockItems, ModerationToast, useToast,
+  MODAL_SWAP_DELAY, MENU_ICONS, type ActionMenuHandle, type ActionMenuItem,
+} from '../components/ModerationUi';
 import { STAGE_LABEL, STAGE_BG } from './TeamAlbumScreen';
 import { colors, spacing } from '../theme/designTokens';
 
@@ -49,6 +60,22 @@ export default function TeamAlbumSiteScreen() {
   const [pendingFiles, setPendingFiles] = useState<PhotoFile[] | null>(null);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const busyRef = useRef(false);
+  // ★ v18.78 — 크게 보기 ⋯ 메뉴: 신고 시트(지금 보는 사진) · 차단 확인 창(올린 사람) · 토스트 · 차단 뒤 크게 보기 닫기 타이머
+  const insets = useSafeAreaInsets();
+  const { toast, showToast, hideToast } = useToast();
+  const [reporting, setReporting] = useState(false);
+  const [blocking, setBlocking] = useState(false); // 차단할 사람 = 지금 보는 사진을 올린 사람(view.uploader)
+  const [deleting, setDeleting] = useState(false); // ★ v18.78 사진 삭제 확인 창
+  // ★ v18.78 — 차단·삭제가 끝나 크게 보기가 곧 닫히는 중(MODAL_SWAP_DELAY 동안): ⋯ 메뉴를 숨겨 같은 일을 또 못 하게 하고,
+  //   그 사이 사용자가 닫기·뒤로가기로 먼저 닫아도 토스트("…님을 차단했어요" · "사진을 삭제했어요")는 목록 화면에 띄움
+  const [closing, setClosing] = useState(false);
+  const pendingToast = useRef<string | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
+  // ★ v18.78 QA — 크게 보기 안 토스트는 아래 줄(올린 사람·저장) 바로 위에(디자인: 아래 줄 높이 100일 때 bottom 96).
+  //   기기 하단 바 여백만큼 아래 줄 높이가 달라져서 실제 높이를 재서 맞춤
+  const [viewerFootH, setViewerFootH] = useState(100);
+  const viewerMenu = useRef<ActionMenuHandle>(null); // ★ v18.78 — 크게 보기 ⋯ 메뉴(뒤로가기 때 열려 있는지 보려고)
 
   const load = useCallback(async (p = 1) => {
     const r = await getTeamAlbumPhotos(teamId, { site_id: siteId, category: stage ?? undefined, uploader: uploader ?? undefined, page: p });
@@ -121,6 +148,82 @@ export default function TeamAlbumSiteScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // ★ v18.78 — 크게 보기 닫기. 신고·차단 창 상태도 비움(viewer 안에 그려져서, 남아 있으면 다음 사진을 열 때 바로 떠 버림)
+  const closeViewer = () => {
+    if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
+    setReporting(false);
+    setBlocking(false);
+    setDeleting(false);
+    setClosing(false);
+    const after = pendingToast.current; // ★ v18.78 차단·삭제 뒤 닫히는 중이었으면 그 토스트를 목록 화면에
+    pendingToast.current = null;
+    setView(null);
+    if (after) showToast(after);
+    else hideToast();
+  };
+
+  // ★ v18.78 — 차단·삭제 성공 뒤: 확인 창이 다 닫힌 다음(MODAL_SWAP_DELAY) 크게 보기를 닫고 목록 화면에 토스트.
+  //   iOS는 위 Modal(확인 창)이 닫히는 중에 아래 Modal(크게 보기)을 같이 닫으면 안 닫힐 수 있음
+  const closeViewerSoon = (message: string) => {
+    pendingToast.current = message;
+    setClosing(true);
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      closeViewer();
+    }, MODAL_SWAP_DELAY);
+  };
+
+  // ★ v18.78 — 크게 보기에서 안드로이드 뒤로가기: ⋯ 메뉴가 열려 있으면 메뉴만 닫음(공지 목록과 같게).
+  //   Modal 안이라 뒤로가기가 메뉴(BackHandler)가 아니라 이 onRequestClose로 옴
+  const onViewerBack = () => {
+    if (viewerMenu.current?.isOpen()) viewerMenu.current.close();
+    else closeViewer();
+  };
+
+  // ★ v18.78 — 차단 성공: 차단 확인 창 닫기 → (창이 다 닫힌 뒤) 크게 보기 닫고 목록 화면에 토스트.
+  //   iOS는 위 Modal(차단 창)이 닫히는 중에 아래 Modal(크게 보기)을 같이 닫으면 안 닫힐 수 있어서 MODAL_SWAP_DELAY만큼 기다림.
+  //   차단한 사람 사진·'올린 사람' 칩은 서버가 빼고 줌 → 1쪽부터 다시 불러옴.
+  //   그 사람으로 거르고 있었으면 '모든 사람'으로 돌림(칩이 사라져 되돌릴 방법이 없어짐) — 거름이 바뀌면 useEffect가 다시 불러옴.
+  const onBlocked = (r: { userId: number; message: string }) => {
+    setBlocking(false);
+    closeViewerSoon(r.message);
+    if (uploader === r.userId) setUploader(null);
+    else loadRef.current(1).catch(() => {});
+  };
+
+  // ★ v18.78 — 사진 삭제(확인 창의 [삭제]). 실패하면 throw → 확인 창 안에 빨간 글자.
+  //   이미 지워진 사진(404)이면 지워진 것으로 보고 같은 흐름. 목록에서 바로 빼고, 사진 수·'올린 사람' 칩은 1쪽부터 다시 받아 맞춤
+  const deleteViewed = async () => {
+    const target = view;
+    if (!target) return;
+    try {
+      await deleteTeamAlbumPhoto(teamId, target.id);
+    } catch (e: any) {
+      if (e?.response?.status !== 404) throw e;
+    }
+    setDeleting(false);
+    setItems(prev => prev.filter(p => p.id !== target.id));
+    closeViewerSoon('사진을 삭제했어요');
+    loadRef.current(1).catch(() => {});
+  };
+
+  // ★ v18.78 — 크게 보기 ⋯ 메뉴 줄: [사진 삭제](지울 수 있을 때) → 회색 띠 → [신고하기] · [올린 사람 차단하기](남의 사진)
+  const viewerMenuItems = (p: AlbumPhoto): ActionMenuItem[] => {
+    const manage: ActionMenuItem[] = p.can_delete
+      ? [{ key: 'delete', label: '사진 삭제', icon: MENU_ICONS.delete, danger: true, onPress: () => setDeleting(true) }]
+      : [];
+    return [
+      ...manage,
+      ...reportBlockItems({
+        onReport: p.can_report ? () => setReporting(true) : undefined,
+        blockLabel: '올린 사람 차단하기',
+        onBlock: p.can_block && p.uploader ? () => setBlocking(true) : undefined,
+        afterManage: manage.length > 0,
+      }),
+    ];
   };
 
   const chip = (label: string, on: boolean, dark: boolean, onPress: () => void, key: string) => (
@@ -209,16 +312,33 @@ export default function TeamAlbumSiteScreen() {
         </ModalBottomSafeArea>
       </Modal>
 
-      <Modal visible={!!view} animationType="fade" onRequestClose={() => setView(null)} statusBarTranslucent>
+      {/* ★ v18.78 — 차단 뒤 크게 보기가 닫히면 목록 화면에 뜨는 토스트(크게 보기가 떠 있을 땐 그 안의 토스트가 뜸 — 두 번 읽히지 않게) */}
+      {!view && <ModerationToast message={toast} onPress={hideToast} />}
+
+      <Modal visible={!!view} animationType="fade" onRequestClose={onViewerBack} statusBarTranslucent>
         {view && (
-          <View style={styles.viewer} accessibilityViewIsModal>
-            <View style={styles.viewerTop}>
+          // ★ v18.78 — 맨 바깥 틀이 ⋯ 메뉴를 그릴 자리(ActionMenuHost — 메뉴는 Modal이 아니라 이 안에 겹쳐 그려짐)
+          <ActionMenuHost style={styles.viewer} accessibilityViewIsModal apiRef={viewerMenu}>
+            {/* ★ v18.78 — 머리줄을 기기 상단 바(아이폰 다이내믹 아일랜드 등) 아래로: 최소 44(디자인), 상단 바가 더 높으면 그만큼 */}
+            <View style={[styles.viewerTop, { marginTop: Math.max(insets.top, 44) }]}>
               <View style={[styles.viewerStage, { backgroundColor: STAGE_BG[view.category] }]}>
                 <Text style={styles.viewerStageText}>{STAGE_LABEL[view.category]}</Text>
               </View>
-              <Pressable onPress={() => setView(null)} accessibilityLabel="닫기" style={styles.headerBtn}>
-                <Icon name="close" size={24} color="#FFFFFF" />
-              </Pressable>
+              <View style={styles.viewerActions}>
+                {/* ★ v18.78 — ⋯: 남이 올린 사진(신고·차단) 또는 지울 수 있는 사진(팀장·부팀장 · 내 사진). 차단·삭제 뒤 닫히는 중엔 숨김 */}
+                {!closing && (view.can_report || view.can_block || view.can_delete) && (
+                  <MoreButton
+                    dark
+                    menuGap={8}
+                    menuRight={12}
+                    accessibilityLabel="사진 더보기"
+                    items={() => viewerMenuItems(view)}
+                  />
+                )}
+                <Pressable onPress={closeViewer} accessibilityLabel="닫기" style={styles.headerBtn}>
+                  <Icon name="close" size={24} color="#FFFFFF" />
+                </Pressable>
+              </View>
             </View>
             <View style={styles.viewerBody}>
               <ViewShot ref={shotRef} options={{ format: 'jpg', quality: 0.95 }} style={{ width: '100%' }}>
@@ -226,7 +346,7 @@ export default function TeamAlbumSiteScreen() {
               </ViewShot>
             </View>
             {/* ★ v18.70 — 아래 줄(올린 사람·저장)도 기기 하단 바와 겹치는 높이만큼 위로(ModalBottomSafeArea) */}
-            <ModalBottomSafeArea style={styles.viewerFoot}>
+            <ModalBottomSafeArea style={styles.viewerFoot} onLayout={e => setViewerFootH(Math.round(e.nativeEvent.layout.height))}>
               <Avatar id={view.uploader?.id ?? 0} name={view.uploader?.name ?? '?'} color={view.uploader?.avatar_color} image={view.uploader?.avatar_image_path} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.viewerName}>{view.uploader?.name ?? '알 수 없음'}</Text>
@@ -236,7 +356,35 @@ export default function TeamAlbumSiteScreen() {
                 {saving ? <ActivityIndicator color="#FFFFFF" /> : <Icon name="tray-arrow-down" size={20} color="#FFFFFF" />}
               </Pressable>
             </ModalBottomSafeArea>
-          </View>
+
+            {/* ★ v18.78 — 신고 접수 토스트(크게 보기는 그대로). 디자인 bottom 96 = 아래 줄 높이(100) - 4 */}
+            <ModerationToast message={toast} onPress={hideToast} bottom={viewerFootH - 4} />
+            {/* ★ v18.78 — 신고 시트·차단 확인 창은 크게 보기 Modal의 "자식"(iOS는 형제 Modal이면 위에 안 뜸, 안드로이드도 이 순서로 위에 뜸) */}
+            <ReportSheet
+              visible={reporting}
+              targetType="photo"
+              targetId={view.id}
+              name={view.uploader?.name ?? '알 수 없음'}
+              onClose={() => setReporting(false)}
+              onDone={r => { setReporting(false); showToast(r.message); }}
+            />
+            {/* 이름은 view에서 읽음 — 창이 흐려지며 닫히는 동안에도 "○○님을 차단할까요?"가 비지 않게(view는 창이 다 닫힌 뒤에 비움) */}
+            <BlockConfirmDialog
+              visible={blocking}
+              userId={view.uploader?.id ?? 0}
+              name={view.uploader?.name ?? ''}
+              onClose={() => setBlocking(false)}
+              onDone={onBlocked}
+              overDarkModal
+            />
+            {/* ★ v18.78 — 사진 삭제 확인(TEAM_ALBUM_DELETE_CONFIRM) */}
+            <PhotoDeleteDialog
+              visible={deleting}
+              onConfirm={deleteViewed}
+              onClose={() => setDeleting(false)}
+              overDarkModal
+            />
+          </ActionMenuHost>
         )}
       </Modal>
     </View>
@@ -266,6 +414,7 @@ const styles = StyleSheet.create({
   moreText: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
   viewer: { flex: 1, backgroundColor: '#0B1426' },
   viewerTop: { marginTop: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 8 },
+  viewerActions: { flexDirection: 'row', alignItems: 'center' }, // ★ v18.78 — ⋯ · 닫기
   viewerStage: { height: 24, paddingHorizontal: 9, borderRadius: 6, justifyContent: 'center' },
   viewerStageText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   viewerBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 20 },

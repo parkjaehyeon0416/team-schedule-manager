@@ -54,7 +54,8 @@ footer { width: 100%; padding: 20px 24px 32px; text-align: center; font-size: 12
 <body>
 <div class="page">
   <header class="top">
-    <a class="brand" href="{{ url('/download/latest') }}"><img src="/img/web/logo.png" alt="현장메이트"><span>현장<b>메이트</b></span></a>
+    {{-- ★ v18.78 로고는 앱 소개(/)로 — 예전엔 /download/latest라 누르면 아이폰에서도 APK가 내려받아졌음 --}}
+    <a class="brand" href="{{ url('/') }}"><img src="/img/web/logo.png" alt="현장메이트"><span>현장<b>메이트</b></span></a>
   </header>
   @yield('content')
   <section class="features">

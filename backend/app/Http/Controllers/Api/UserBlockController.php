@@ -29,11 +29,26 @@ class UserBlockController extends Controller
             ->orderByDesc('user_blocks.created_at')->orderByDesc('user_blocks.id')
             ->get(['users.id', 'users.name', 'users.avatar_color', 'users.avatar_image_path', 'user_blocks.created_at as blocked_at']);
 
+        // ★ v18.78 — 줄마다 '같이 있는(있었던) 팀 이름'(디자인 BLOCKED_USERS "{팀} · 2026.10.14 차단"). 내가 지금 속한 팀 중
+        //   그 사람이 가장 최근에 들어온 팀 하나. team_members는 나간 기록도 deleted_at으로 남으므로 일부러 조건을 걸지 않음(store()와 같은 기준)
+        $teamIds = $request->user()->teamIds();
+        $teamNames = ($teamIds && $items->isNotEmpty())
+            ? DB::table('team_members')
+                ->join('teams', 'teams.id', '=', 'team_members.team_id')
+                ->whereNull('teams.deleted_at')
+                ->whereIn('team_members.team_id', $teamIds)
+                ->whereIn('team_members.user_id', $items->pluck('id'))
+                ->orderByDesc('team_members.joined_at')->orderByDesc('team_members.id')
+                ->get(['team_members.user_id', 'teams.name'])
+                ->unique('user_id')->pluck('name', 'user_id')
+            : collect();
+
         return ApiResponse::success($items->map(fn($b) => [
             'id'                => (int) $b->id,
             'name'              => $b->name,
             'avatar_color'      => $b->avatar_color,
             'avatar_image_path' => $b->avatar_image_path,
+            'team_name'         => $teamNames[$b->id] ?? null,
             'blocked_at'        => $b->blocked_at ? Carbon::parse($b->blocked_at)->toIso8601String() : null,
         ])->values(), '차단 목록 조회 성공');
     }

@@ -17,6 +17,7 @@ import { getSites } from '../api/siteApi';
 import { getMyInquiries } from '../api/inquiryApi';
 import { getPlans } from '../api/planApi';
 import { getLoginLinks } from '../api/socialAuthApi';
+import { getBlockedUsers } from '../api/moderationApi';
 import { ProviderBadge } from '../components/AuthUi';
 import { avatarColors } from '../components/TeamUi';
 import dayjs from 'dayjs';
@@ -26,8 +27,12 @@ import { ICONS } from '../assets/icons';
 import type { IconKey } from '../assets/icons';
 
 // ★ v18.36 — 디자인의 3D 아이콘(이미지)으로 교체
+// ★ v18.78 — 3D 그림 파일이 아직 없는 줄(차단한 사용자)은 glyph(MaterialCommunityIcons 이름)로 같은 자리에 아이콘
 type LinkMethod = 'kakao' | 'google' | 'apple' | 'email';
-type MenuRow = { key: string; image: IconKey; label: string; sub?: string; right?: string; badges?: LinkMethod[]; onPress: () => void };
+type MenuRow = {
+  key: string; image?: IconKey; glyph?: string; glyphColor?: string;
+  label: string; sub?: string; right?: string; badges?: LinkMethod[]; onPress: () => void;
+};
 
 const LINK_NAME: Record<LinkMethod, string> = { kakao: '카카오', google: '구글', apple: 'Apple', email: '이메일' };
 
@@ -41,6 +46,7 @@ export default function ProfileScreen() {
   const [unreadAnswers, setUnreadAnswers] = useState(0); // ★ v18.43 고객 문의 새 답변 수
   const [planSub, setPlanSub] = useState<string | undefined>(undefined); // ★ v18.48 요금제 줄 설명
   const [linked, setLinked] = useState<LinkMethod[]>([]); // ★ v18.51 로그인 연결 관리 줄
+  const [blockedCount, setBlockedCount] = useState(0); // ★ v18.78 차단한 사용자 수(줄 오른쪽 "N명")
 
   useFocusEffect(
     useCallback(() => {
@@ -59,6 +65,8 @@ export default function ProfileScreen() {
         .then(l => setLinked((['kakao', 'google', 'apple', 'email'] as LinkMethod[]).filter(m => (m === 'email' ? l.email.set : !!l[m]?.linked))))
         .catch(() => setLinked([]));
       getMyInquiries().then(r => setUnreadAnswers(r.unread_answers)).catch(() => setUnreadAnswers(0));
+      // ★ v18.78 — 차단한 사용자 화면에서 풀고 돌아오면(포커스) 수가 다시 맞춰짐. 못 불러오면 수만 숨김
+      getBlockedUsers().then(b => setBlockedCount(b.length)).catch(() => setBlockedCount(0));
     }, []),
   );
 
@@ -100,6 +108,13 @@ export default function ProfileScreen() {
       sub: linked.length ? `${linked.map(m => LINK_NAME[m]).join(' · ')} 연결됨` : undefined,
       badges: linked,
       onPress: () => navigation.navigate('MyLoginLinks'),
+    },
+    // ★ v18.78 (Apple 1.2) — 디자인(MY_HOME)대로 첫 카드 맨 아래에 차단한 사용자(오른쪽에 차단한 수, 0명이면 숨김)
+    {
+      key: 'blocked', image: 'blocked',
+      label: '차단한 사용자', sub: '공지 · 사진 · 활동이 안 보이는 사람',
+      right: blockedCount > 0 ? `${blockedCount}명` : undefined,
+      onPress: () => navigation.navigate('BlockedUsers'),
     },
   ];
 
@@ -147,7 +162,9 @@ export default function ProfileScreen() {
   const renderRow = (row: MenuRow, isLast: boolean) => (
     <TouchableOpacity key={row.key} onPress={row.onPress} style={[styles.row, !isLast && styles.rowDivider]}>
       <View style={styles.rowIcon}>
-        <Image source={ICONS[row.image]} style={styles.rowIconImage} />
+        {row.image
+          ? <Image source={ICONS[row.image]} style={styles.rowIconImage} />
+          : <Icon name={row.glyph ?? 'circle-outline'} size={24} color={row.glyphColor ?? colors.primaryDark} />}
       </View>
       <View style={styles.rowTextBox}>
         <RNText style={styles.rowLabel}>{row.label}</RNText>

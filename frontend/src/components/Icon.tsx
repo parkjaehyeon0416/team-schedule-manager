@@ -28,6 +28,11 @@ const PATHS: Record<string, string> = {
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
   shield: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>', // ★ v18.56 운영자 관리
   userPlus: '<circle cx="10" cy="8.5" r="3.6"/><path d="M3.5 20c1-3.5 3.5-5.2 6.5-5.2 1.4 0 2.6.3 3.7 1M18 13v6M15 16h6"/>',
+  // ★ v18.78 신고 처리(ADMIN_INQUIRY_LIST_REPORTS / ADMIN_REPORT_DETAIL)
+  alert: '<path d="M12 3.8L21.2 20H2.8z"/><path d="M12 10v4.6M12 17.2v.4"/>',
+  eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  suspend: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  chevronLeft: '<path d="M15 5l-7 7 7 7"/>',
 };
 
 export default function Icon({ name, size = 18, color = 'currentColor', width = 1.8 }: { name: keyof typeof PATHS | string; size?: number; color?: string; width?: number }) {

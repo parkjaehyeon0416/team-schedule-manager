@@ -3,4 +3,4 @@
 //   네이티브 모듈이 없는 빌드·테스트에서만 아래 글자를 씀 → 배포할 때 build.gradle versionName·iOS MARKETING_VERSION과 같이 올릴 것
 import { getAppVersion } from '../utils/appVersionInfo';
 
-export const APP_VERSION = getAppVersion() ?? '1.1.0';
+export const APP_VERSION = getAppVersion() ?? '1.1.1'; // ★ v18.78 1.1.1

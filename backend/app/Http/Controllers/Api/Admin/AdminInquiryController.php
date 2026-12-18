@@ -20,6 +20,8 @@ class AdminInquiryController extends Controller
     public function index(Request $request)
     {
         $q = trim((string) $request->query('q', ''));
+        // ★ v18.78 — 디자인 검색 안내 "제목 · 회원명 · 휴대폰 번호": 숫자·하이픈만 넣으면 하이픈 빼고 휴대폰 번호로도 찾음
+        $digits = preg_match('/^[\d\s-]+$/', $q) ? preg_replace('/\D/', '', $q) : '';
 
         $query = Inquiry::query()
             ->with('user:id,name,email')
@@ -31,7 +33,8 @@ class AdminInquiryController extends Controller
                 ->where('title', 'like', "%{$q}%")
                 ->orWhere('content', 'like', "%{$q}%")
                 ->when(preg_match('/^Q-?(\d+)$/i', $q, $m), fn($y) => $y->orWhere('id', (int) $m[1] - 1000))
-                ->orWhereHas('user', fn($u) => $u->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%"))))
+                ->orWhereHas('user', fn($u) => $u->where(fn($v) => $v->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%")
+                    ->when($digits !== '', fn($p) => $p->orWhere('phone', 'like', "%{$digits}%"))))))
             ->latest()->orderByDesc('id');
 
         $page = $query->paginate(20);

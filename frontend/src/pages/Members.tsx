@@ -1,6 +1,7 @@
 // ★ v18.41 — 회원 관리. ★ v18.56 — 디자인 ADMIN_MEMBERS(·_EMPTY·_DETAIL·_SUSPEND·_SUSPEND_ERR·_SUSPENDED·_M)대로 다시 구성
 //   목록(구분 탭·검색·페이지, PC 표 / 모바일 카드) + 오른쪽 상세 패널(활동 요약·소속 팀·계정 정지/해제)
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   getMember, getMembers, suspendMember, unsuspendMember, type MemberDetail, type MemberPage,
 } from "../api/admin";
@@ -70,7 +71,9 @@ export default function Members() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<MemberPage | null>(null);
   const [loading, setLoading] = useState(true);
-  const [openId, setOpenId] = useState<number | null>(null);
+  // ★ v18.78 신고 상세의 "회원 관리에서 보기"(/members?open=회원id)로 오면 그 회원 상세 패널을 바로 엶
+  const [params] = useSearchParams();
+  const [openId, setOpenId] = useState<number | null>(() => Number(params.get("open")) || null);
   const query = useDebounced(q);
 
   const load = useCallback(() => {

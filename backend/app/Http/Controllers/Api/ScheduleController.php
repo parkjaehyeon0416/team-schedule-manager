@@ -48,7 +48,10 @@ class ScheduleController extends Controller implements HasMiddleware
         }
 
         $schedules = $query->get();
-        $schedules->each(fn(Schedule $s) => $s->can_edit = $s->canEditBy($user));
+        // ★ v18.78 — foreach로: each(fn() => $x->a = false)는 콜백이 false를 돌려줘 반복이 멈춤(첫 "수정 불가" 뒤 항목에 can_edit가 빠져 앱이 수정 버튼을 보여줬음)
+        foreach ($schedules as $s) {
+            $s->can_edit = $s->canEditBy($user);
+        }
 
         return ApiResponse::success($schedules, '일정 목록 조회 성공');
     }

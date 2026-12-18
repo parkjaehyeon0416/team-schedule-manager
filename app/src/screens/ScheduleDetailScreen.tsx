@@ -443,7 +443,7 @@ export default function ScheduleDetailScreen({ route }: any) {
             </Pressable>
           </View>
         ) : (
-          <Text style={styles.readonlyHint}>팀 일정은 그 팀의 팀장만 수정·삭제할 수 있어요.</Text>
+          <Text style={styles.readonlyHint}>팀 일정은 그 팀의 팀장 · 부팀장만 수정·삭제할 수 있어요.</Text>
         )}
       </ScrollView>
 

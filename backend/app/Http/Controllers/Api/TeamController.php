@@ -559,7 +559,10 @@ class TeamController extends Controller
 
         // ★ v18.72 — 차단한 팀원도 목록에서 빼지 않음(일정 배정·정산에 필요). 앱이 '차단됨' 표시·차단 해제 메뉴를 보여주게 표시만
         $blocked = $user->blockedUserIds();
-        $members->each(fn($m) => $m->is_blocked = in_array((int) $m->id, $blocked, true));
+        // ★ v18.78 — foreach로: each(fn() => …= false)는 첫 "차단 안 함" 팀원에서 반복이 멈춰 그 뒤 팀원의 is_blocked가 빠졌음(차단됨 표시·차단 해제가 사라짐)
+        foreach ($members as $m) {
+            $m->is_blocked = in_array((int) $m->id, $blocked, true);
+        }
 
         return ApiResponse::success($members, '팀원 목록 조회 성공');
     }

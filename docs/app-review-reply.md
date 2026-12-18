@@ -1,4 +1,39 @@
-# App Store 심사 답변 (Guideline 2.1 - Information Needed, 2026-10-16)
+# App Store 심사 메모 — 1.1.1 업데이트 제출용 (2026-12-18 작성)
+
+> 1.1.0 (12)는 승인됨(12-18). 1.1.1 = 신고·차단 화면(Apple 1.2) + 아이폰 수정. 아래 영어 본문을 **1.1.1 버전 페이지 › 앱 심사 정보 › 메모**에 넣는다(약 1,900자, 애플 한도 4,000자).
+> 제출 전에 사장님이 할 일: ① `<비밀번호>` 채우기(이 파일에는 적지 말 것) ② 심사용 계정의 팀에 **다른 팀원이 쓴 공지 1개 + 다른 팀원이 올린 앨범 사진 1장**이 있어야 심사관이 ⋯ 신고·차단 메뉴를 볼 수 있음(내 글·내 사진에는 신고 메뉴가 안 나옴) → 준비한 뒤 `<팀 이름>` 채우기
+> 팀장 · 부팀장 사진 바로 삭제는 1.1.1에 들어감(12-18 구현) → 아래 본문에 반영함.
+
+```
+Hello App Review team,
+
+What's new in 1.1.1: in-app reporting and blocking (Guideline 1.2), and fixes for the date picker, the invite-code input and PDF report creation on iPhone.
+
+Demo account: workmatekr+review@gmail.com / password: <비밀번호> (tap "로그인" on the login screen; no SMS or 2-step verification). The account leads the team "<팀 이름>", which already has a notice and an album photo posted by another member so reporting and blocking can be tried.
+
+User-generated content (Guideline 1.2)
+- A private work tool, not a community: no public feed, chat or comments, and no way to find or contact strangers. Workers join a team only with an invite code the leader sends; it expires in 7 days.
+- Report content: on a team notice or a team album photo posted by someone else, tap ⋯ > 신고하기 (Report), choose a reason and submit.
+- Report a user: team page > 팀원 (Members) > tap the member > 신고하기 (Report).
+- Block: ⋯ > 작성자 차단하기 / 올린 사람 차단하기 (Block), or the member menu > 차단하기. The blocked person's notices, photos and team activity disappear for the blocker immediately. Unblock in 내정보 (My) > 차단한 사용자 (Blocked users).
+- Leaders can remove members (member menu > 팀에서 내보내기), delete team notices, and delete any team album photo (photo ⋯ > 사진 삭제).
+- Reports reach our operator console and email; we review them within 24 hours, hide the content and suspend accounts when needed.
+- Users accept the Terms at sign-up; the Terms prohibit objectionable content (zero tolerance). Team notices and team names are checked for objectionable words.
+- Contact: in-app 고객 문의 (내정보 > 고객 문의), workmatekr@gmail.com, https://workmatekr.com/support
+
+Other notes
+- The 요금제 (Plan) screen only shows planned plans. Every feature is currently free and nothing can be purchased in the app.
+- Account deletion: 내정보 (My) > 앱 정보 (App info) > 회원 탈퇴 (Delete account).
+- Distributed only in South Korea, in Korean.
+
+Thank you.
+```
+
+---
+
+# (지난 기록) 1.1.0 심사 답변 — 아래는 1.1.0 (11)·(12) 때 보낸 내용
+
+## App Store 심사 답변 (Guideline 2.1 - Information Needed, 2026-10-16)
 
 > Apple 요청: ① 실제 아이폰 화면 녹화(2026-11-02 사장님 결정: 실기기가 없어 시뮬레이터로 찍었다고 밝히고 보냄) ② 앱 목적·대상 ③ 사용 방법·로그인 정보 ④ 외부 서비스 ⑤ 지역 차이 ⑥ 규제 업종 서류.
 > 아래 영어 본문(약 3,650자 — 메모 칸 4,000자 제한 안)을 **앱 심사 메시지 답장**과 **버전 페이지 › 앱 심사 정보 › 메모**에 똑같이 넣는다. 영상: https://workmatekr.com/review/97a1e4a7dbb3b7b1fee56ebe.mp4 (실서버 public/review, 2026-11-11 올림 — 심사 끝나면 지워도 됨)

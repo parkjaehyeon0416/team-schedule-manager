@@ -24,6 +24,7 @@ export const ICONS = {
   //   ★ v18.70 QA — 흰 말풍선이 연한 아이콘 바탕(#F2F7FE)에 묻혀 아이콘이 작고 흐려 보여서, 흰 말풍선만 불투명하게 +
   //   가장자리에 연한 파랑 테두리(#B7CCE9, 2px)·원래 그림자 조금 진하게(사용자 원본에서 그 부분만 손봄, 크기·색은 그대로)
   inquiry: require('./inquiry.png'),
+  blocked: require('./blocked.png'), // ★ v18.78 차단한 사용자 — 사람 + 빨간 금지 표시(디자인 MY_HOME · BLOCKED_USERS_EMPTY 그림)
 };
 
 export type IconKey = keyof typeof ICONS;

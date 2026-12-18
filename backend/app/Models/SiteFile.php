@@ -78,4 +78,30 @@ class SiteFile extends Model
 
         return Storage::disk('public')->path($this->file_path);
     }
+
+    /**
+     * ★ v18.67 — 사진 삭제: 기록은 소프트 삭제로 남기되 공개 폴더의 실제 파일은 지움.
+     *   예전엔 지운 사진도 /storage/site-photos/... 주소로 계속 열렸음(개인정보 파기·디스크 낭비).
+     *   시공 전 사진이면 그것을 가리키던 시공 후 사진의 짝(paired_with_id)도 해제(★ v11.1).
+     * ★ v18.78 — PhotoController 안에 있던 것을 여기로 옮김(팀 앨범 사진 삭제 TeamAlbumController::destroyPhoto도 같이 씀)
+     */
+    public function deleteWithFile(): void
+    {
+        if ($this->photo_category === 'before') {
+            static::where('paired_with_id', $this->id)
+                ->update(['paired_with_id' => null]);
+        }
+
+        $this->delete(); // SoftDelete
+
+        if ($this->file_path) {
+            try {
+                Storage::disk('public')->delete($this->file_path);
+                // 보고서 PDF용으로 줄여 둔 사진(비공개 폴더)도 같이
+                \App\Support\ReportPhotoCache::forget((int) $this->id);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('사진 파일 삭제 실패', ['photo_id' => $this->id, 'error' => $e->getMessage()]);
+            }
+        }
+    }
 }

@@ -138,7 +138,7 @@ php artisan key:generate
 
 # .env 파일에서 DB_DATABASE, DB_USERNAME, DB_PASSWORD 등 DB 접속 정보 설정 후
 php artisan migrate
-php artisan db:seed   # roles(권한) 등 기본 데이터 필수 — 생략 시 manager 권한 체크에서 500 에러 발생
+php artisan db:seed   # roles(권한)·work_types 기본 데이터 필수 — 생략 시 manager 권한 체크에서 500 에러 발생. 로컬은 테스트 계정도 만듦, 실서버(APP_ENV=production)에서는 기본 데이터만 넣고 테스트 계정은 안 만듦
 php artisan serve
 ```
 

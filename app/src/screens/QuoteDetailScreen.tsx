@@ -12,10 +12,12 @@ import LinearGradient from '../components/Gradient';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import { getQuote, updateQuoteStatus, approveQuote, deleteQuote } from '../api/quoteApi';
 import type { Quote } from '../types/api';
 import { formatMoney } from '../utils/format';
 import { colors, radius, spacing } from '../theme/designTokens';
+import { siteShortLabel } from '../utils/scheduleLocation';
 
 const STATUS_CHIP: Record<Quote['status'], { bg: string; fg: string; label: string }> = {
   draft: { bg: '#FFF2E2', fg: '#B95E00', label: '작성중' },
@@ -102,13 +104,16 @@ export default function QuoteDetailScreen() {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="견적서 상세" />
-        <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+        {/* ★ v18.75 — 지워진 견적·인터넷 끊김이면 끝없는 로딩 대신 안내 */}
+        {loading
+          ? <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+          : <LoadFailed message="견적서를 불러오지 못했어요. 삭제된 견적서이거나 인터넷 연결이 끊겼을 수 있어요." onRetry={load} />}
       </View>
     );
   }
 
   const chip = STATUS_CHIP[quote.status];
-  const siteLabel = quote.site ? [quote.site.apt_name, quote.site.dong, quote.site.ho].filter(Boolean).join(' ') || quote.site.address : quote.address;
+  const siteLabel = quote.site ? siteShortLabel(quote.site) : quote.address;
 
   return (
     <View style={styles.screen}>

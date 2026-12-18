@@ -277,7 +277,7 @@ export default function PhoneChangeScreen() {
                     />
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={s.help}>{sentTo.target}로 보냈어요 · {vm.minutes}분간 유효</Text>
+                    <Text style={s.help}>{sentTo.target}{sentTo.type === 'email' ? '으로' : '로'} 보냈어요 · {vm.minutes}분간 유효</Text>
                     <Pressable onPress={() => sendCode(sentTo)} disabled={sending} hitSlop={6}>
                       <Text style={s.link}>다시 받기</Text>
                     </Pressable>

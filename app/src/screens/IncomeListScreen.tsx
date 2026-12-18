@@ -14,7 +14,7 @@ import { getSchedules } from '../api/schedulesApi';
 import { getTaxSummary } from '../api/taxSummaryApi';
 import { getMyTeams } from '../api/teamApi';
 import type { Schedule, Team } from '../types/api';
-import { scheduleLocationLabel } from '../utils/scheduleLocation'; // ★ v18.66 제목·현장 없으면 '일정'만 보이던 것
+import { scheduleLocationLabel, siteShortLabel } from '../utils/scheduleLocation'; // ★ v18.66 제목·현장 없으면 '일정'만 보이던 것
 import { formatMoney } from '../utils/format';
 import { isMyIncomeSchedule } from '../utils/tax';
 import { useAuthStore } from '../store/authStore';
@@ -62,7 +62,8 @@ export default function IncomeListScreen() {
     const map = new Map<number, { label: string; count: number; amount: number }>();
     schedules.forEach(s => {
       if (!s.site_id) return;
-      const label = s.site ? (s.site.apt_name || s.site.address) : '현장 미지정';
+      // ★ v18.75 — 현장별 묶음 이름에 동·호까지(같은 단지 다른 호수가 똑같은 이름으로 두 줄 보이던 것)
+      const label = s.site ? siteShortLabel(s.site) : '현장 미지정';
       const cur = map.get(s.site_id) ?? { label, count: 0, amount: 0 };
       cur.count += 1;
       cur.amount += scheduleIncome(s);

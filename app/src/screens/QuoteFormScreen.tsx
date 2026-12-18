@@ -21,6 +21,8 @@ import { formatMoney, parseMoney } from '../utils/format';
 import { formatPhoneInput } from '../utils/phone';
 import { colors, radius, spacing } from '../theme/designTokens';
 import { isPlanLocked } from '../utils/planLock';
+import { siteShortLabel } from '../utils/scheduleLocation';
+import { useDiscardConfirm } from '../utils/useDiscardConfirm';
 
 interface LineForm {
   name: string;
@@ -44,7 +46,7 @@ export default function QuoteFormScreen() {
   const [clientName, setClientName] = useState(editing?.client_name ?? '');
   const [clientContact, setClientContact] = useState(editing?.client_contact ?? '');
   const [siteId, setSiteId] = useState<number | null>(editing?.site_id ?? null);
-  const [siteLabel, setSiteLabel] = useState(editing?.site ? [editing.site.apt_name, editing.site.dong, editing.site.ho].filter(Boolean).join(' ') || editing?.address || '' : editing?.address ?? '');
+  const [siteLabel, setSiteLabel] = useState(editing?.site ? siteShortLabel(editing.site) || editing?.address || '' : editing?.address ?? '');
   const [sitePickerVisible, setSitePickerVisible] = useState(false);
   const [sites, setSites] = useState<Site[]>([]);
   const [addressSearchVisible, setAddressSearchVisible] = useState(false);
@@ -58,6 +60,9 @@ export default function QuoteFormScreen() {
   );
   const [materials, setMaterials] = useState<UserMaterial[]>([]);
   const [saving, setSaving] = useState(false);
+
+  // ★ v18.76 — 입력한 내용이 있으면 나갈 때 확인(초기값은 모두 화면을 열 때 바로 채워지므로 ready는 처음부터)
+  const allowLeave = useDiscardConfirm({ clientName, clientContact, siteId, siteLabel, taxType, discount, memo, lines });
 
   useEffect(() => {
     getMaterials().then(setMaterials).catch(() => {});
@@ -77,7 +82,7 @@ export default function QuoteFormScreen() {
 
   const handlePickSite = (s: Site) => {
     setSiteId(s.id);
-    setSiteLabel([s.apt_name, s.dong, s.ho].filter(Boolean).join(' ') || s.address);
+    setSiteLabel(siteShortLabel(s));
     setSitePickerVisible(false);
   };
 
@@ -111,10 +116,12 @@ export default function QuoteFormScreen() {
       };
       if (isEdit) {
         await updateQuote(editing!.id, payload);
+        allowLeave();
         if (thenPreview) navigation.replace('QuotePreview', { quoteId: editing!.id });
         else navigation.goBack();
       } else {
         const created = await createQuote(payload);
+        allowLeave();
         navigation.replace('QuoteDetail', { quoteId: created.id });
       }
     } catch (e: any) {
@@ -315,7 +322,7 @@ export default function QuoteFormScreen() {
             ListEmptyComponent={<Text style={styles.modalEmpty}>등록된 현장이 없습니다.</Text>}
             renderItem={({ item }) => (
               <Pressable style={styles.modalRow} onPress={() => handlePickSite(item)}>
-                <Text style={styles.modalRowText}>{[item.apt_name, item.dong, item.ho].filter(Boolean).join(' ') || item.address}</Text>
+                <Text style={styles.modalRowText}>{siteShortLabel(item)}</Text>
               </Pressable>
             )}
           />

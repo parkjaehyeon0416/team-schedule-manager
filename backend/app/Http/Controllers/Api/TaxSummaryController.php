@@ -145,7 +145,7 @@ class TaxSummaryController extends Controller
         if ($limited = $this->exportThrottle($request->user()->id)) {
             return $limited;
         }
-        [$summary, $schedules] = $this->buildExportRows($request->user()->id, $data);
+        [$summary, $schedules, $schedulesTitle] = $this->buildExportRows($request->user()->id, $data);
 
         // ★ v18.67 보안 — 메모 등 사용자가 쓴 칸이 =·+·-·@로 시작하면 '를 붙여 수식 실행을 막고(SafeSheet),
         //   쉼표·따옴표·줄바꿈은 큰따옴표로 감쌈(예전엔 쉼표만 공백으로 바꿔서 수식이 그대로 들어갔음).
@@ -153,7 +153,7 @@ class TaxSummaryController extends Controller
         $rows = $summary;
         if ($schedules !== null) {
             $rows[] = [];
-            $rows[] = ['원본 일정'];
+            $rows[] = [$schedulesTitle]; // ★ v18.76 '원본 일정' 또는 '현장 · 팀 정보'
             array_push($rows, ...$schedules);
         }
 
@@ -206,11 +206,11 @@ class TaxSummaryController extends Controller
         if ($limited = $this->exportThrottle($owner->id)) {
             return $limited;
         }
-        [$summary, $schedules] = $this->buildExportRows($owner->id, $data);
+        [$summary, $schedules, $schedulesTitle] = $this->buildExportRows($owner->id, $data);
 
         $sheets = ['월별 요약' => $summary];
         if ($schedules !== null) {
-            $sheets['원본 일정'] = $schedules;
+            $sheets[$schedulesTitle] = $schedules; // ★ v18.76 '원본 일정' 또는 '현장 · 팀 정보'
         }
 
         return XlsxBuilder::download("세무자료_{$data['from']}_{$data['to']}.xlsx", $sheets);
@@ -268,7 +268,8 @@ class TaxSummaryController extends Controller
     }
 
     /**
-     * 내보내기 공통 데이터 — [월별 요약 행들(첫 행은 헤더), 원본 일정 행들(선택 안 했으면 null)]
+     * 내보내기 공통 데이터 — [월별 요약 행들(첫 행은 헤더), 일정별 행들(선택 안 했으면 null), 일정별 표 제목]
+     *   ★ v18.76 — 일정별 표는 '원본 일정'(schedule)이나 '현장 · 팀 정보'(site)를 고르면 나옴.
      */
     private function buildExportRows(int $userId, array $data): array
     {
@@ -305,9 +306,16 @@ class TaxSummaryController extends Controller
             $summary[] = $line;
         }
 
+        // ★ v18.76 — '현장 · 팀 정보'(site)도 반영. 예전엔 서버가 'site'를 아예 읽지 않아 체크를 켜든 끄든 파일이 똑같았음.
+        //   일정별 줄에 '현장'·'팀' 열을 날짜 옆에 붙임. 메모·금액·세금 열은 '원본 일정'(schedule)을 골랐을 때만 —
+        //   'site'만 고르면 날짜·현장·팀만 있는 '현장 · 팀 정보' 표가 따로 나옴('원본 일정'을 안 골랐는데 메모가 나가지 않게).
+        $withSchedule = in_array('schedule', $items);
+        $withSite = in_array('site', $items);
+
         $schedules = null;
-        if (in_array('schedule', $items)) {
-            $list = Schedule::query()
+        $schedulesTitle = $withSchedule ? '원본 일정' : '현장 · 팀 정보';
+        if ($withSchedule || $withSite) {
+            $query = Schedule::query()
                 ->join('schedule_users', 'schedules.id', '=', 'schedule_users.schedule_id')
                 ->whereNull('schedules.deleted_at')
                 ->whereNull('schedule_users.deleted_at')
@@ -319,32 +327,84 @@ class TaxSummaryController extends Controller
                     Carbon::createFromFormat('Y-m-d', "{$data['to']}-01")->endOfMonth()->toDateString(),
                 ])
                 ->orderBy('schedules.date')
-                ->select('schedules.date', 'schedules.memo', 'schedules.daily_wage', 'schedules.work_units', 'schedules.employment_type')
-                ->get();
+                ->select('schedules.date', 'schedules.memo', 'schedules.daily_wage', 'schedules.work_units', 'schedules.employment_type');
+
+            if ($withSite) {
+                // ★ v18.76 — 지난 일정의 세무 자료라 나중에 지운 현장·해체한 팀도 이름이 남도록 deleted_at은 거르지 않음
+                //   (모두 본인이 배정된 일정에 연결된 현장·팀이라 원래 볼 수 있던 정보). 열 이름이 겹치지 않게 별칭으로.
+                $query->leftJoin('sites', 'sites.id', '=', 'schedules.site_id')
+                    ->leftJoin('teams', 'teams.id', '=', 'schedules.team_id')
+                    ->addSelect([
+                        'schedules.address', 'schedules.address_detail',
+                        'sites.id as site_row_id', 'sites.apt_name as site_apt_name', 'sites.dong as site_dong',
+                        'sites.ho as site_ho', 'sites.address as site_address', 'teams.name as team_name',
+                    ]);
+            }
+            $list = $query->get();
 
             // ★ v18.66 — 일정(1회 지급분)별 공수·구분·소득세·지방소득세도 함께 (월별 예상원천세의 근거)
-            $schedules = [['날짜', '메모', '금액', '공수', '구분', '소득세', '지방소득세']];
+            $header = ['날짜'];
+            if ($withSite) { array_push($header, '현장', '팀'); }
+            if ($withSchedule) { array_push($header, '메모', '금액', '공수', '구분', '소득세', '지방소득세'); }
+            $schedules = [$header];
             foreach ($list as $s) {
-                $t = MonthlySummaryService::taxBreakdown(
-                    (float) ($s->daily_wage ?? 0),
-                    (float) ($s->work_units ?? 0),
-                    $s->employment_type ?? 'daily',
-                );
-                $schedules[] = [
-                    substr((string) $s->date, 0, 10),
-                    // ★ v18.67 — 메모는 팀장이 팀원 일정에 쓸 수 있는 남의 글 → 엑셀에서 '1e999' 같은 글이 숫자(무한대) 칸이 돼
-                    //   파일이 깨지지 않게 항상 글자 칸으로(SafeSheet::text). CSV에선 그대로 글로 처리됨.
-                    SafeSheet::text($s->memo),
-                    $s->daily_wage,
-                    $s->work_units,
-                    $s->employment_type === 'freelance' ? '프리랜서(3.3%)' : '일용근로',
-                    $t['income_tax'],
-                    $t['local_tax'],
-                ];
+                $line = [substr((string) $s->date, 0, 10)];
+                if ($withSite) {
+                    // ★ v18.76 — 현장명·팀 이름도 사용자가 쓴 글 → 메모와 같이 항상 글자 칸(SafeSheet::text), CSV는 수식 무력화
+                    $line[] = SafeSheet::text(self::exportSiteLabel($s));
+                    $line[] = SafeSheet::text($s->team_name);
+                }
+                if ($withSchedule) {
+                    $t = MonthlySummaryService::taxBreakdown(
+                        (float) ($s->daily_wage ?? 0),
+                        (float) ($s->work_units ?? 0),
+                        $s->employment_type ?? 'daily',
+                    );
+                    array_push(
+                        $line,
+                        // ★ v18.67 — 메모는 팀장이 팀원 일정에 쓸 수 있는 남의 글 → 엑셀에서 '1e999' 같은 글이 숫자(무한대) 칸이 돼
+                        //   파일이 깨지지 않게 항상 글자 칸으로(SafeSheet::text). CSV에선 그대로 글로 처리됨.
+                        SafeSheet::text($s->memo),
+                        $s->daily_wage,
+                        $s->work_units,
+                        $s->employment_type === 'freelance' ? '프리랜서(3.3%)' : '일용근로',
+                        $t['income_tax'],
+                        $t['local_tax'],
+                    );
+                }
+                $schedules[] = $line;
             }
         }
 
-        return [$summary, $schedules];
+        return [$summary, $schedules, $schedulesTitle];
+    }
+
+    /**
+     * ★ v18.76 — 내보내기 '현장' 칸. 앱(utils/scheduleLocation.ts의 scheduleLocationLabel·siteShortLabel·siteUnitLabel)과 같은 규칙:
+     *   - 현장이 있으면 "현장명 101동 1203호"(현장명·동·호가 다 비면 현장 주소) + 일정에 적은 상세주소
+     *   - 동·호는 글자·숫자만인 값에만 '동'·'호'를 붙임. 이미 '동'·'호'로 끝나거나 "상가 2층"처럼 띄어쓰기·기호가 있으면 그대로
+     *   - 현장이 없으면 일정에 직접 적은 주소 + 상세주소
+     */
+    private static function exportSiteLabel(Schedule $s): string
+    {
+        $join = fn(array $parts): string => implode(' ', array_filter(
+            array_map(fn($v) => trim((string) $v), $parts),
+            fn(string $v) => $v !== '',
+        ));
+        $unit = function ($value, string $suffix): string {
+            $t = trim((string) $value);
+            if ($t === '' || str_ends_with($t, $suffix) || !preg_match('/^[0-9A-Za-z가-힣]+$/uD', $t)) {
+                return $t;
+            }
+            return $t . $suffix;
+        };
+
+        if ($s->site_row_id !== null) {
+            $name = $join([$s->site_apt_name, $unit($s->site_dong, '동'), $unit($s->site_ho, '호')]);
+            return $join([$name !== '' ? $name : $s->site_address, $s->address_detail]);
+        }
+
+        return $join([$s->address, $s->address_detail]);
     }
 
     /**

@@ -17,6 +17,11 @@ import { getQuotes } from '../api/quoteApi';
 import AppHeader from '../components/AppHeader';
 import { SERVER_BASE_URL } from '../api/axiosInstance';
 import { formatMoney } from '../utils/format';
+import LoadFailed from '../components/LoadFailed';
+import { siteUnitLabel } from '../utils/scheduleLocation';
+import { isMyIncomeSchedule } from '../utils/tax';
+import { siteDisplayStatus } from '../utils/siteStatus';
+import { useAuthStore } from '../store/authStore';
 import type { Site, Schedule, Team, Quote, PhotoListResponse } from '../types/api';
 import { colors, radius, spacing } from '../theme/designTokens';
 
@@ -36,12 +41,15 @@ export default function SiteDetailScreen() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [photos, setPhotos] = useState<PhotoListResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState<string | null>(null); // ★ v18.75 불러오기 실패·지워진 현장 안내
   const [menuOpen, setMenuOpen] = useState(false);
+  const myId = useAuthStore(s => s.user?.id);
   // ★ v18.71 — … 메뉴는 헤더 바로 아래(헤더 높이 = 56 + 위쪽 안전 영역). 예전 고정 54는 아이폰에서 다이내믹 아일랜드 높이만큼 위로 올라가 헤더를 덮었음
   const insets = useSafeAreaInsets();
 
   const load = useCallback(() => {
     setLoading(true);
+    setFailed(null);
     Promise.all([
       getSites(),
       getSchedules(),
@@ -52,6 +60,8 @@ export default function SiteDetailScreen() {
       .then(([sites, allSchedules, teams, quotes, photoRes]) => {
         const found = sites.find(s => s.id === siteId) ?? null;
         setSite(found);
+        // ★ v18.75 — 지워졌거나 더 볼 수 없는 현장(팀을 나간 경우 등)이면 끝없는 로딩 대신 안내
+        if (!found) setFailed('현장을 찾을 수 없어요. 삭제됐거나 더 이상 볼 수 없는 현장이에요.');
         const siteSchedules = allSchedules.filter(s => s.site_id === siteId).sort((a, b) => b.date.localeCompare(a.date));
         setSchedules(siteSchedules);
         setTeam(teams.find(t => t.id === found?.team_id) ?? null);
@@ -59,6 +69,7 @@ export default function SiteDetailScreen() {
         setQuote(siteQuotes[0] ?? null);
         setPhotos(photoRes);
       })
+      .catch(() => setFailed('현장 정보를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.'))
       .finally(() => setLoading(false));
   }, [siteId]);
 
@@ -87,7 +98,9 @@ export default function SiteDetailScreen() {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="현장 상세" />
-        <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+        {!loading && failed
+          ? <LoadFailed message={failed} onRetry={load} />
+          : <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>}
       </View>
     );
   }
@@ -95,9 +108,15 @@ export default function SiteDetailScreen() {
   // ★ v18.44 — 내 개인 현장이거나 그 팀의 팀장일 때만 수정·삭제·사진 추가
   const canEdit = site.can_edit !== false;
   const title = site.apt_name || site.address;
-  const subLine = [site.address, site.dong && `${site.dong}동`, site.ho && `${site.ho}호`].filter(Boolean).join(' ');
-  const statusInfo = STATUS_LABEL[site.status ?? 'scheduled'];
-  const totalIncome = schedules.reduce((sum, s) => sum + Number(s.daily_wage ?? 0), 0);
+  // ★ v18.75 — 동·호 칸에 "상가 2층"처럼 적힌 값에 '동'이 또 붙던 것("상가 2층동")
+  const subLine = [site.address, siteUnitLabel(site)].filter(Boolean).join(' ');
+  // ★ v18.76 — 날짜로 계산한 상태(직접 고른 진행중·완료는 그대로)
+  const statusInfo = STATUS_LABEL[siteDisplayStatus(site)];
+  // ★ v18.75 — 수입 합계: 내가 투입된 일정만, 일당 × 공수(내 수입·세무 화면과 같은 식).
+  //   예전엔 공수를 빼고(1.5공수도 하루치) 팀원만 나간 팀 일정까지 더해서 내 수입 화면과 금액이 달랐음
+  const totalIncome = schedules
+    .filter(s => isMyIncomeSchedule(s, myId))
+    .reduce((sum, s) => sum + (Number(s.daily_wage) || 0) * (Number(s.work_units) || 1), 0);
   const processNames = Array.from(new Set(schedules.map(s => s.work_type_relation?.name || s.work_type).filter(Boolean))) as string[];
   const periodLabel = site.start_date
     ? `${dayjs(site.start_date).format('YYYY.MM.DD')}${site.end_date ? ` - ${dayjs(site.end_date).format('MM.DD')}` : ''}${site.end_date ? ` (${dayjs(site.end_date).diff(dayjs(site.start_date), 'day') + 1}일)` : ''}`
@@ -226,7 +245,8 @@ export default function SiteDetailScreen() {
               >
                 <View style={styles.rowIcon}><Icon name="calendar-month-outline" size={17} color={colors.accentDark} /></View>
                 <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>{s.memo || s.work_type_relation?.name || '일정'}</Text>
+                  {/* ★ v18.75 — 일정 제목이 있는데도 공정 이름("도배")만 보이던 것 */}
+                  <Text style={styles.rowTitle} numberOfLines={1}>{s.title || s.work_type_relation?.name || s.memo || '일정'}</Text>
                   <Text style={styles.rowSub}>{dayjs(s.date).format('M월 D일')}{team ? ` · ${team.name}` : ''}</Text>
                 </View>
                 <Icon name="chevron-right" size={16} color={colors.muted} />

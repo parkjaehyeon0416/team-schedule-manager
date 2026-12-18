@@ -76,7 +76,8 @@ export default function ProfileScreen() {
   //   가입하면 누구나 들어 있는 DB 기본값(#1F3864)이라 늘 남색 + 흰 글자였음
   const [avatarBg, avatarFg] = avatarColors(user.id, user.avatar_color);
   // ★ v18.65 — 역할은 한글로(예전엔 내부 값 manager/member가 그대로 보였음). 팀이 없으면 '개인'
-  const roleLabel = teamCount === 0 ? '개인' : ({ superadmin: '운영자', manager: '팀장', member: '팀원' } as Record<string, string>)[user.role?.name ?? ''];
+  // ★ v18.76 — 팀 수를 아직 모르면(불러오는 중·실패) 역할을 비워 둠. 예전엔 소셜 가입자(role manager)에게 '팀장'이 먼저 보였음
+  const roleLabel = teamCount === null ? undefined : teamCount === 0 ? '개인' : ({ superadmin: '운영자', manager: '팀장', member: '팀원' } as Record<string, string>)[user.role?.name ?? ''];
   const roleLine = [user.team?.name, roleLabel].filter(Boolean).join(' · ');
 
   const profileMenu: MenuRow[] = [
@@ -192,7 +193,8 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.statsRow}>
-            <TouchableOpacity style={styles.statCol} onPress={() => navigation.navigate('Team')}>
+            {/* ★ v18.76 — 'TeamList'로 통일(팀 만들기·참여 뒤 popTo('TeamList')가 이 목록으로 돌아오게. 'Team'이면 목록이 두 번 쌓였음) */}
+            <TouchableOpacity style={styles.statCol} onPress={() => navigation.navigate('TeamList')}>
               <RNText style={styles.statValue}>{teamCount ?? '-'}</RNText>
               <RNText style={styles.statLabel}>소속 팀</RNText>
             </TouchableOpacity>

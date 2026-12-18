@@ -69,7 +69,8 @@ export default function TaxHomeScreen() {
                 style={[
                   styles.bar,
                   { height: Math.max(4, (m.total_income / maxBarIncome) * 64) },
-                  i === (summary?.months.length ?? 1) - 1 && styles.barActive,
+                  // ★ v18.75 — 올해면 이번 달 막대를 강조(예전엔 늘 마지막 12월 막대라 1~11월엔 빈 달이 강조됐음)
+                  i === (year === now.getFullYear() ? now.getMonth() : (summary?.months.length ?? 12) - 1) && styles.barActive,
                 ]}
               />
             ))}

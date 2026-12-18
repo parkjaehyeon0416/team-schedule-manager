@@ -32,14 +32,18 @@ return [
     // 용도별 서비스 전체 하루 상한 — 아무 번호로나 보낼 수 있는 새 번호 인증이
     // 전체 상한을 다 써 버려서 아이디·비밀번호 찾기 문자까지 막히는 일이 없게 따로 묶음
     'global_purpose_daily' => [
-        'new_phone' => (int) env('VERIFY_GLOBAL_NEW_PHONE_DAILY', 200),
+        // ★ v18.76 200 → 100: 아래 '처음 온 IP' 추가분 자리(문자 총상한·비용은 500 그대로)
+        'new_phone' => (int) env('VERIFY_GLOBAL_NEW_PHONE_DAILY', 100),
         // ★ v18.68 회원가입 휴대폰 인증 — 로그인 없이 아무 번호로나 보낼 수 있어서 따로 묶음(가입이 몰리는 날은 env로 올림)
         'signup'    => (int) env('VERIFY_GLOBAL_SIGNUP_DAILY', 200),
     ],
+    // ★ 보안 점검(AUTHN-2) 위 용도별 상한이 차도 '오늘 처음 요청한 IP'(앞서 0~1번)는 상한의 2배까지 받음(SmsGuard).
+    //   공격에 쓴 IP만 막히고 처음 온 정상 가입자는 계속 인증번호를 받음. 아래 서비스 전체 문자 상한(예약분 제외)은 그대로 적용
+    //   추가분은 (전체 문자 상한 − 예약분 − 용도별 상한 합계)까지만이라 다른 용도의 기본 몫은 안 먹음(기본: 가입 200 + 처음 온 IP 추가 100까지)
 
     // ★ v18.68 위 용도별 상한이 있는 용도(새 번호·회원가입)는 서비스 전체 문자 상한에서 이만큼 뺀 데까지만 씀(SmsGuard가 강제)
     //   → 둘이 다 차도 아이디 찾기·비밀번호 재설정·본인 확인 문자 몫으로 하루 이만큼은 항상 남음.
-    //   규칙: new_phone + signup ≤ global_sms_daily − global_reserved_daily (기본 200 + 200 ≤ 500 − 100)
+    //   규칙: new_phone + signup ≤ global_sms_daily − global_reserved_daily (기본 100 + 200 ≤ 500 − 100, 남는 100이 처음 온 IP 추가분)
     //   가입이 몰리는 날 VERIFY_GLOBAL_SIGNUP_DAILY를 올리면 VERIFY_GLOBAL_SMS_DAILY도 같이 올릴 것
     //   (안 올려도 찾기 몫은 지켜지지만, 새 번호 인증 남용분만큼 가입 문자가 먼저 막힘)
     'global_reserved_daily' => (int) env('VERIFY_GLOBAL_RESERVED_DAILY', 100),

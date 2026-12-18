@@ -354,7 +354,34 @@ class TeamController extends Controller
             ->first();
 
         // ★ v18.68 — 팀장이 내보내기(kickMember)와 같은 처리(removeMembership)로 통일
-        if (!$membership || !$this->removeMembership($user, (int) $teamId)) {
+        //   ★ 보안(AUTHZ-2) — 앞으로의 팀 일정에서 빼기(releaseFutureSchedules)도 내보내기와 같이, 소속 해제와 한 트랜잭션.
+        //     예전엔 스스로 나가면 이 처리를 건너뛰어, 나간 뒤에도 앞으로의 팀 일정(바뀐 현장 주소·메모)을 계속 보고
+        //     일정 알림을 받았음(내보내지기 직전에 스스로 나가면 내보내기의 정리 처리를 피할 수 있었음).
+        //     만든 사람(created_by)은 남은 팀장에게 넘기고, 팀장이 없으면(팀장 본인이 나감 등) 비워 둠(null 허용 컬럼).
+        $left = $membership ? DB::transaction(function () use ($user, $teamId) {
+            if (!$this->removeMembership($user, (int) $teamId)) {
+                return false;
+            }
+            $team = Team::withTrashed()->find($teamId);
+            // 남은 팀원이 없으면(혼자 있던 팀을 나감) 앞으로의 일정을 바꿀 사람도 없으므로 정리하지 않음 — 본인 일정·수입이 사라지지 않게
+            //   (본인 소속 행은 위 removeMembership에서 이미 deleted_at이 찍혀서, 여기선 다른 팀원만 셈)
+            $othersRemain = DB::table('team_members')->where('team_id', $teamId)->whereNull('deleted_at')->exists();
+            if ($team && $othersRemain) {
+                $leader = User::whereIn('id', DB::table('team_members')
+                        ->where('team_id', $teamId)
+                        ->where('user_id', '!=', $user->id)
+                        ->whereNull('deleted_at')
+                        ->where('role_id', '<=', 2)
+                        ->select('user_id'))
+                    ->where('user_type', '!=', 'operator') // 운영자 계정은 팀 권한 없음(User::teamRoles)
+                    ->orderBy('id')
+                    ->first();
+                $this->releaseFutureSchedules($team, $user, $leader);
+            }
+            return true;
+        }) : false;
+
+        if (!$left) {
             return ApiResponse::error('소속된 팀이 없습니다.', ErrorCode::TEAM_NOT_FOUND, 404);
         }
 
@@ -722,8 +749,10 @@ class TeamController extends Controller
      *   - 만든 사람(created_by, 부팀장 때 등록한 일정): 오늘부터의 일정은 내보낸 팀장으로 넘김. created_by로도
      *     보기 범위·배정 없는 일정의 알림 대상(SendScheduleReminders)·현장 자동 생성 주인(ensureSite)이 정해지기 때문.
      *     (그래서 이 일정들의 홈 "팀 활동" 등록자 표시는 팀장이 됨)
+     *   ★ 보안(AUTHZ-2) — 스스로 나가기(leave)에서도 호출. $leader는 넘겨받을 팀장(내보내기면 내보낸 팀장,
+     *     나가기면 남은 팀장). 남은 팀장이 없으면 null → created_by를 비움(schedules.created_by는 null 허용).
      */
-    private function releaseFutureSchedules(Team $team, User $member, User $leader): void
+    private function releaseFutureSchedules(Team $team, User $member, ?User $leader): void
     {
         $today = now()->toDateString();
 
@@ -755,7 +784,7 @@ class TeamController extends Controller
             ->where('team_id', $team->id)
             ->where('date', '>=', $today)
             ->where('created_by', $member->id)
-            ->update(['created_by' => $leader->id]);
+            ->update(['created_by' => $leader?->id]);
     }
 
     /**

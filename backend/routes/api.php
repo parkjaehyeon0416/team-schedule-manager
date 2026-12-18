@@ -34,8 +34,10 @@ Route::prefix('auth')->group(function () {
     Route::post('/register',           [AuthController::class, 'register'])
         ->middleware(['throttle:5,1,auth-register', 'throttle:20,1440,auth-register-day']); // 분당 5개 + IP당 하루 20개(계정 무한 생성 방지)
     Route::post('/login',              [AuthController::class, 'login'])->middleware('throttle:10,1,auth-login');
-    Route::post('/social-login',       [AuthController::class, 'socialLogin'])->middleware('throttle:10,1,auth-social');
-    Route::post('/social-signup',      [AuthController::class, 'socialSignup'])->middleware('throttle:10,1,auth-social'); // ★ v18.51
+    // ★ v18.77 — 로그인·가입이 분당 10번을 같이 써서, 2026-12-03 비공개 테스트에서 같은 와이파이 기기들이 한꺼번에 가입하다 20번 거절됨(14대 중 5대는 다음 날 가입)
+    //   → 묶음을 나누고 각각 분당 30번. 로그인은 매번 구글·카카오·애플 토큰을 확인하고, 가입은 그때 서버가 준 15분짜리 암호화 티켓이 있어야 하므로 횟수만으로 뚫리지 않음
+    Route::post('/social-login',       [AuthController::class, 'socialLogin'])->middleware('throttle:30,1,auth-social-login');
+    Route::post('/social-signup',      [AuthController::class, 'socialSignup'])->middleware('throttle:30,1,auth-social-signup'); // ★ v18.51
     Route::post('/find-email/request', [AuthController::class, 'findEmailRequest'])->middleware('throttle:5,1,auth-find');
     Route::post('/forgot-password',    [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1,auth-forgot');
     // 인증번호 확인 — 맞혀 보기 횟수는 VerificationCode가 대상별로 막음(1시간 10번), 여기선 IP당 분당 10번

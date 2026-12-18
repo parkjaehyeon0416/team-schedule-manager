@@ -398,6 +398,17 @@ class QuoteController extends Controller
         if ($quote->site_id && !Site::forUser($user)->whereKey($quote->site_id)->exists()) {
             $quote->site_id = null;
         }
+        // ★ v18.76 보안 — 팀 일정에 "팀 없는 개인 현장"을 붙이는 건 그 팀 팀장만(ScheduleController::checkRefs와 같음).
+        //   예전엔 부팀장이 자기 개인 현장이 걸린 견적을 승인하면 그 현장이 팀 일정에 그대로 붙어, 팀원 사진이
+        //   부팀장 개인 현장에 쌓이고 부팀장이 팀을 나간 뒤에도 그 사진을 보고·지우고·다른 팀으로 옮길 수 있었음.
+        //   → 연결을 비우고 아래에서 같은 주소로 팀 현장을 새로 만들어 붙임(개인 현장 자체는 그대로 둠)
+        $personalSite = null;
+        if ($teamId && $quote->site_id && !$user->isLeaderOf($teamId)) {
+            $personalSite = Site::whereKey($quote->site_id)->whereNull('team_id')->first();
+            if ($personalSite) {
+                $quote->site_id = null;
+            }
+        }
         // ★ v18.68 보안 — 지금 볼 수 없는 공정(예전에 검사 없이 붙은 남의 공정, 나간 팀 공정, 지운 공정)은 일정에 안 넘김
         $workTypeId = $quote->work_type_id && WorkType::forUser($user)->whereKey($quote->work_type_id)->exists()
             ? $quote->work_type_id : null;
@@ -409,7 +420,7 @@ class QuoteController extends Controller
             ? mb_substr($clientName, 0, 100 - mb_strlen($suffix)) . $suffix
             : "견적 E-{$quote->id} 시공";
 
-        $schedule = DB::transaction(function () use ($quote, $user, $teamId, $ownerId, $workTypeId, $title) {
+        $schedule = DB::transaction(function () use ($quote, $user, $teamId, $ownerId, $workTypeId, $title, $personalSite) {
             $siteId = $quote->site_id;
 
             // 연결된 현장이 없고 주소만 있으면 현장을 새로 만들어 연결
@@ -418,6 +429,19 @@ class QuoteController extends Controller
                     'address'    => $quote->address,
                     'team_id'    => $teamId,
                     'owner_id'   => $ownerId,
+                    'created_by' => $user->id,
+                ]);
+                $siteId = $site->id;
+            } elseif (!$siteId && $personalSite) {
+                // ★ v18.76 — 견적에 주소를 따로 안 적고 개인 현장만 고른 경우(앱은 현장을 고르면 주소를 안 보냄):
+                //   그 개인 현장과 같은 주소로 팀 현장을 만들어 붙임
+                $site = Site::create([
+                    'address'    => $personalSite->address,
+                    'apt_name'   => $personalSite->apt_name,
+                    'dong'       => $personalSite->dong,
+                    'ho'         => $personalSite->ho,
+                    'team_id'    => $teamId,
+                    'owner_id'   => null,
                     'created_by' => $user->id,
                 ]);
                 $siteId = $site->id;

@@ -152,7 +152,13 @@ export default function BusinessCardScreen() {
   const specialtyLabel = card.specialty ? card.specialty.split(',').map(s => s.trim()).filter(Boolean).join(' · ') : '전문 분야 미입력';
   const locationLabel = [card.service_area, activeTeam?.name].filter(Boolean).join(' · ') || '활동 지역 미입력';
   const shareUrl = getPublicCardUrl(card.share_code);
-  const shareMessage = `[현장메이트] ${card.display_name ?? user.name} 명함\n${specialtyLabel}\n${card.contact_phone ?? ''}\n${shareUrl}`;
+  // ★ v18.76 — 공유 문구엔 값이 있는 줄만('전문 분야 미입력'·빈 전화번호 줄이 고객에게 그대로 나갔음)
+  const shareMessage = [
+    `[현장메이트] ${card.display_name ?? user.name} 명함`,
+    card.specialty ? specialtyLabel : null,
+    card.contact_phone,
+    shareUrl,
+  ].filter(Boolean).join('\n');
 
   const togglePublic = () => {
     const next = !isPublic;

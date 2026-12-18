@@ -449,7 +449,7 @@ class ScheduleController extends Controller implements HasMiddleware
      * ★ v18.67 보안 — 현장 규칙을 "그 현장이 팀 밖으로 새어 나가지 않게"로 좁힘.
      *   예전엔 "내가 볼 수 있는 현장"이면 됐고 개인 일정은 팀 검사도 없어서, A팀 팀장이면서 B팀 팀원인 사람이
      *   B팀 현장을 A팀 일정에 붙이면 B팀과 무관한 A팀원들이 B팀 고객 주소·사진을 보고 올릴 수 있었음.
-     *   - 팀 일정: 같은 팀 현장, 또는 팀 없는 내 개인 현장(owner_id = 나)만
+     *   - 팀 일정: 같은 팀 현장, 또는 팀 없는 내 개인 현장(owner_id = 나)만 — 개인 현장은 그 팀 팀장일 때만(v18.76)
      *   - 개인 일정: 내 개인 현장, 또는 내가 "지금" 소속된 팀의 현장
      *     (개인 일정은 주인 혼자만 보는 일정이라 팀 밖 사람에게 보이지 않음. 팀원이 자기 수입 기록용으로
      *      팀 현장을 고르는 기존 앱 흐름은 그대로 됨. 팀을 나간 뒤엔 그 팀 현장을 새로 붙일 수 없음)
@@ -459,14 +459,23 @@ class ScheduleController extends Controller implements HasMiddleware
         $siteId = $data['site_id'] ?? null;
         if ($siteId && (int) $siteId !== $keepSiteId) {
             $site = \App\Models\Site::find($siteId);
+            // ★ v18.76 보안 — 팀 일정에 "팀 없는 내 개인 현장"을 붙이는 건 그 팀 팀장만.
+            //   예전엔 부팀장도 붙일 수 있어서, 팀원 사진이 부팀장 개인 현장에 쌓이고 부팀장이 팀을 나간 뒤에도
+            //   그 사진을 계속 보고·지우고·다른 팀으로 옮길 수 있었음. 이미 붙어 있는 일정은 현장을 안 바꾸면
+            //   위의 $keepSiteId 덕분에 그대로 수정됨.
+            $ownPersonalSite = $site && !$site->team_id && (int) $site->owner_id === (int) $user->id;
             $allowed = $site && ($teamId
                 ? ((int) $site->team_id === $teamId
-                    || (!$site->team_id && (int) $site->owner_id === (int) $user->id))
+                    || ($ownPersonalSite && $user->isLeaderOf($teamId)))
                 : ($site->team_id
                     ? $user->isMemberOf((int) $site->team_id)
                     : (int) $site->owner_id === (int) $user->id));
             if (!$allowed) {
-                return ApiResponse::error('선택할 수 없는 현장입니다.', 'ERR_NOT_FOUND', 422);
+                // 부팀장이 자기 개인 현장을 고른 경우만 이유를 알려 줌(상태 코드·에러 코드는 그대로)
+                $message = $teamId && $ownPersonalSite
+                    ? '팀 일정에 개인 현장은 팀장만 연결할 수 있어요. 팀 현장을 골라 주세요.'
+                    : '선택할 수 없는 현장입니다.';
+                return ApiResponse::error($message, 'ERR_NOT_FOUND', 422);
             }
         }
 

@@ -11,6 +11,7 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import dayjs from 'dayjs';
 import { getScheduleById, deleteSchedule } from '../api/schedulesApi';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import type { Schedule } from '../types/api';
 import { formatMoney, formatWorkUnits } from '../utils/format';
 import { colors, radius, spacing } from '../theme/designTokens';
@@ -53,7 +54,10 @@ export default function IncomeDetailScreen() {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="수입 상세" />
-        <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+        {/* ★ v18.75 — 지워진 일정·인터넷 끊김이면 끝없는 로딩 대신 안내 */}
+        {loading
+          ? <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+          : <LoadFailed message="일정을 불러오지 못했어요. 삭제된 일정이거나 인터넷 연결이 끊겼을 수 있어요." onRetry={load} />}
       </View>
     );
   }
@@ -95,12 +99,18 @@ export default function IncomeDetailScreen() {
         <View style={styles.infoCard}>
           <Text style={styles.sectionTitle}>작업 정보</Text>
           <View style={styles.infoRow}><Text style={styles.infoLabel}>일자</Text><Text style={styles.infoValue}>{dayjs(schedule.date).format('YYYY년 M월 D일 (ddd)')}</Text></View>
-          {!!siteLabel && (
+          {/* ★ v18.76 — 현장 등록 없이 주소만 넣은 일정은 열 현장이 없어서 링크 없이 주소만(일정 상세와 같게) */}
+          {!!siteLabel && (schedule.site_id ? (
             <Pressable style={styles.infoRow} onPress={() => navigation.navigate('SiteDetail', { siteId: schedule.site_id })}>
               <Text style={styles.infoLabel}>현장</Text>
               <Text style={[styles.infoValue, styles.infoLink]}>{siteLabel} ›</Text>
             </Pressable>
-          )}
+          ) : (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>현장</Text>
+              <Text style={styles.infoValue}>{siteLabel}</Text>
+            </View>
+          ))}
           <View style={styles.infoRow}><Text style={styles.infoLabel}>공정</Text><Text style={styles.infoValue}>{schedule.work_type_relation?.name ?? schedule.work_type ?? '-'}</Text></View>
           <View style={styles.infoRow}><Text style={styles.infoLabel}>공수</Text><Text style={styles.infoValue}>{formatWorkUnits(schedule.work_units)}공수</Text></View>
           {!!schedule.area_m2 && (

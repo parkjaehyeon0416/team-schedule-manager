@@ -90,7 +90,8 @@ export default function TradeRatesScreen() {
     <View style={styles.screen}>
       <AppHeader leftType="back" title="공정별 단가 설정" />
       <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.intro}>견적서 작성 시 공정별 기본 단가로 사용돼요.</Text>
+        {/* ★ v18.76 — 실제 동작대로(일정 등록 때 공정을 고르면 일급으로 자동 입력, ScheduleCreate handleWorkTypeChange). 예전 문구는 '견적서 작성 시'라 잘못 안내했음 */}
+        <Text style={styles.intro}>일정 등록 때 공정을 고르면 이 금액이 하루 일급으로 자동 입력돼요. 0원이면 내 단가 설정의 기본 일급을 써요.</Text>
 
         <View style={styles.listCard}>
           {workTypes.map((t, i) => (

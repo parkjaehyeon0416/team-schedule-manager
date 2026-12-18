@@ -75,21 +75,23 @@ export default function TeamJoinScreen() {
           <Text style={styles.subtitle}>팀장에게 받은 초대 코드를 입력해주세요.</Text>
         </View>
 
-        <Pressable style={styles.codeBoxesRow} onPress={() => {}}>
+        {/* ★ v18.76 — 보이지 않는 입력창을 코드 칸 위에 겹쳐 둠 → 키보드를 내린 뒤에도 칸을 누르면 다시 열림 */}
+        <View style={styles.codeBoxesRow}>
           {chars.map((c, i) => (
             <View key={i} style={[styles.codeBox, code.length === i && styles.codeBoxActive]}>
               <Text style={styles.codeBoxText}>{c.trim()}</Text>
             </View>
           ))}
-        </Pressable>
-        <TextInput
-          style={styles.hiddenInput}
-          value={code}
-          onChangeText={t => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-          autoCapitalize="characters"
-          autoFocus
-          maxLength={6}
-        />
+          <TextInput
+            style={styles.hiddenInput}
+            value={code}
+            onChangeText={t => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+            autoCapitalize="characters"
+            autoFocus
+            caretHidden
+            maxLength={6}
+          />
+        </View>
 
         {previewLoading && (
           <View style={styles.previewLoading}><ActivityIndicator color={colors.primary} /></View>
@@ -164,7 +166,8 @@ const styles = StyleSheet.create({
   },
   codeBoxActive: { borderColor: colors.primary },
   codeBoxText: { fontSize: 22, fontWeight: '800', color: colors.textPrimary },
-  hiddenInput: { position: 'absolute', opacity: 0, height: 1, width: 1 },
+  // 칸 줄 전체를 덮는 투명 입력창. opacity 0이면 iOS에서 터치가 안 닿아 0.01, 글자는 1로 작게 해 어디를 눌러도 커서가 끝에 옴
+  hiddenInput: { ...StyleSheet.absoluteFill, opacity: 0.01, fontSize: 1, color: 'transparent' },
 
   previewLoading: { paddingVertical: 12, alignItems: 'center' },
   previewError: { fontSize: 13, color: colors.danger, textAlign: 'center' },

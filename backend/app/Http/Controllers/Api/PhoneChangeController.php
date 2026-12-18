@@ -152,11 +152,16 @@ class PhoneChangeController extends Controller
             DB::transaction(function () use ($user, $phone, $old) {
                 $user->forceFill(['phone' => $phone])->save();
                 // 명함 연락처가 옛 번호 그대로면 같이 바꿈(프로필 설정 저장 때도 명함 연락처 = 휴대폰 번호로 저장됨)
-                if ($old) {
-                    BusinessCard::where('user_id', $user->id)
-                        ->whereIn('contact_phone', $this->variants($old))
-                        ->update(['contact_phone' => $phone]);
-                }
+                // ★ 명함 연락처가 비어 있어도 채움 — 번호 없이(소셜 가입) 명함을 먼저 만들고 번호를 나중에 등록하면
+                //   앱 '내 명함'에는 휴대폰 번호가 대신 보이는데 공개 명함 링크·공유 문구에는 번호가 빠져 있었음
+                BusinessCard::where('user_id', $user->id)
+                    ->where(function ($q) use ($old) {
+                        $q->whereNull('contact_phone')->orWhere('contact_phone', '');
+                        if ($old) {
+                            $q->orWhereIn('contact_phone', $this->variants($old));
+                        }
+                    })
+                    ->update(['contact_phone' => $phone]);
             });
         } catch (UniqueConstraintViolationException $e) {
             // 확인과 저장 사이에 다른 계정이 같은 번호를 먼저 등록한 경우

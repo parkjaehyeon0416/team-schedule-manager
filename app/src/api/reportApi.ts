@@ -31,9 +31,12 @@ export async function createReport(
   scheduleId: number,
   payload: ReportInput,
 ): Promise<SiteReport> {
+  // ★ v18.75 — PDF는 서버가 사진을 넣어 만드느라 오래 걸릴 수 있음. 기본 10초 제한에 걸리면
+  //   서버에선 보고서가 만들어졌는데 앱엔 "만들지 못했어요"가 떠서 다시 누르면 같은 보고서가 또 생겼음 → 60초
   const res = await axios.post<ApiResponse<SiteReport>>(
     `/schedules/${scheduleId}/reports`,
     payload,
+    { timeout: 60000 },
   );
   return res.data.data;
 }

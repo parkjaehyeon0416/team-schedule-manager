@@ -13,6 +13,7 @@ import { useFocusEffect, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from '../components/Gradient';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import { getQuote, updateQuoteStatus } from '../api/quoteApi';
 import { downloadQuotePdf, downloadQuoteXlsx, getQuoteShareUrl } from '../api/pdfDownload';
 import { useAuthStore } from '../store/authStore';
@@ -20,6 +21,7 @@ import type { Quote } from '../types/api';
 import { formatMoney } from '../utils/format';
 import { formatPhoneInput } from '../utils/phone';
 import { colors, radius, spacing } from '../theme/designTokens';
+import { siteShortLabel } from '../utils/scheduleLocation';
 
 /** ★ v18.68 — 부가세 줄: 서버 tax_label("부가세 별도")을 "부가세(…)"로 한 번 더 감싸 "부가세(부가세 별도)"로 보이던 것 */
 function vatLine(quote: Quote): string {
@@ -105,13 +107,16 @@ export default function QuotePreviewScreen() {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="견적서 미리보기" />
-        <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+        {/* ★ v18.75 — 지워진 견적·인터넷 끊김이면 끝없는 로딩 대신 안내 */}
+        {loading
+          ? <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+          : <LoadFailed message="견적서를 불러오지 못했어요. 삭제된 견적서이거나 인터넷 연결이 끊겼을 수 있어요." onRetry={load} />}
       </View>
     );
   }
 
   const supplyAmount = quote.supply_amount ?? Number(quote.total_amount) - Number(quote.vat_amount ?? 0);
-  const siteLabel = quote.site ? [quote.site.apt_name, quote.site.dong, quote.site.ho].filter(Boolean).join(' ') || quote.site.address : quote.address;
+  const siteLabel = quote.site ? siteShortLabel(quote.site) : quote.address;
 
   return (
     <View style={styles.screen}>

@@ -9,6 +9,7 @@ import { View, Text, StyleSheet, Pressable, ActivityIndicator, ScrollView, FlatL
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import AppHeader from '../components/AppHeader';
+import LoadFailed from '../components/LoadFailed';
 import ModalBottomSafeArea, { MODAL_UNDER_SYSTEM_BARS } from '../components/ModalBottomSafeArea';
 import { getNotificationSettings, updateNotificationSettings } from '../api/notificationSettingsApi';
 import type { NotificationSetting } from '../types/api';
@@ -50,7 +51,10 @@ export default function NotificationSettingsScreen() {
     return (
       <View style={styles.screen}>
         <AppHeader leftType="back" title="알림 설정" />
-        <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+        {/* ★ v18.75 — 불러오기 실패면 끝없는 로딩 대신 안내 */}
+        {loading
+          ? <View style={styles.centerBox}><ActivityIndicator color={colors.primary} /></View>
+          : <LoadFailed message="알림 설정을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요." onRetry={load} />}
       </View>
     );
   }

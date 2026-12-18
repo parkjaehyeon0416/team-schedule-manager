@@ -8,10 +8,11 @@ export interface BusinessCardInput {
   display_name?: string;
   contact_phone?: string;
   job_title?: string;
-  years_experience?: number;
-  service_area?: string;
-  specialty?: string;
-  tagline?: string;
+  /** ★ v18.76 — null을 보내면 지움(PUT은 보낸 키만 바꿔서 undefined로는 못 지움) */
+  years_experience?: number | null;
+  service_area?: string | null;
+  specialty?: string | null;
+  tagline?: string | null;
   is_public?: boolean;
   /** ★ v18.68 — 현장 사진 공개 범위. PUT은 부분 갱신({ is_public } / { showcase_mode }만 보내도 됨) */
   showcase_mode?: BusinessCardShowcaseMode;

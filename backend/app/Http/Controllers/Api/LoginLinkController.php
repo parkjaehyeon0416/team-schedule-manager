@@ -11,6 +11,7 @@ use App\Services\ReauthToken;
 use App\Services\SocialAuthService;
 use App\Services\VerificationCode;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * ★ v18.51 — 내 정보 › 로그인 연결 관리 (디자인 MY_LOGIN_LINKS)
@@ -179,6 +180,10 @@ class LoginLinkController extends Controller
             $provider === 'apple' ? ['apple_refresh_token' => null] : []
         ))->save();
 
+        // ★ 보안 점검(AUTHN-3) 해제한 소셜 계정으로 받아 둔 로그인이 남지 않게 지금 이 기기만 남기고 다른 기기 로그인은 끊음
+        //   (토큰에는 어느 방법으로 로그인했는지 기록이 없어서 다른 기기 전부)
+        $this->logoutOtherDevices($user);
+
         return ApiResponse::success($this->summary($user->fresh()), '연결을 해제했습니다.');
     }
 
@@ -190,13 +195,14 @@ class LoginLinkController extends Controller
     {
         $user = $request->user();
         $needsEmail = $this->needsEmail($user);
+        // ★ 보안 점검(AUTHN-5) 이메일 중복 검사는 본인 확인을 통과한 뒤에(아래) — 예전엔 본인 확인 전에 검사해서
+        //   아무 소셜 가입 계정으로 "이 이메일이 현장메이트에 가입돼 있는지"를 확인할 수 있었음
         $data = $request->validate([
-            'email'            => [$needsEmail ? 'required' : 'prohibited', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
+            // ★ v18.76 보안 — 가입·찾기와 같은 ASCII 규칙: 줄바꿈·공백·따옴표 주소로 메일 서버 명령을 끼워 넣는 것 차단
+            'email'            => [$needsEmail ? 'required' : 'prohibited', 'email', 'regex:/^[\x21\x23-\x7E]+$/D', 'max:255'],
             'current_password' => [$user->password ? 'required' : 'nullable', 'string'],
             'password'         => \App\Support\PasswordPolicy::rules(), // ★ v18.62
-        ], [
-            'email.unique'       => '이미 다른 계정에서 쓰는 이메일이에요.',
-        ] + \App\Support\PasswordPolicy::messages());
+        ], \App\Support\PasswordPolicy::messages());
 
         // ★ v18.68 리뷰 반영 — 지금 비밀번호 확인도 /me/reauth와 같은 틀린 횟수·잠금(Reauth::checkPassword, 429 ERR_AUTH_017).
         //   예전엔 Hash::check만 해서 /me/reauth가 잠긴 뒤에도 여기서 계속 맞혀 보고, 맞히면 비밀번호를 바꿀 수 있었음.
@@ -211,6 +217,15 @@ class LoginLinkController extends Controller
             return $fail;
         }
 
+        // ★ 보안 점검(AUTHN-5) 본인 확인을 통과한 뒤에만 이메일 중복을 알려 줌. 예전 unique 규칙과 같은 기준(탈퇴 계정 포함)·
+        //   같은 응답 모양(422 ERR_VALID_001, errors.email)이라 앱은 그대로 "이미 다른 계정에서 쓰는 이메일이에요."를 보여 줌
+        if ($needsEmail
+            && User::withTrashed()->where('email', $data['email'])->where('id', '!=', $user->id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'email' => ['이미 다른 계정에서 쓰는 이메일이에요.'],
+            ]);
+        }
+
         $wasSet = (bool) $user->password;
         $user->forceFill(array_filter([
             'password' => \Illuminate\Support\Facades\Hash::make($data['password']),
@@ -218,9 +233,9 @@ class LoginLinkController extends Controller
         ]))->save();
 
         // ★ v18.62 — 비밀번호를 바꾸면 지금 이 기기만 남기고 다른 기기 로그인은 끊음(비밀번호가 새어 바꾼 경우 대비)
-        if ($wasSet) {
-            $user->tokens()->where('id', '!=', $user->currentAccessToken()->id)->delete();
-        }
+        // ★ 보안 점검(AUTHN-3) 처음 설정(비밀번호 없던 소셜 가입자)도 끊음 — 예전엔 변경일 때만 끊어서
+        //   소셜 가입 회원은 모르는 기기의 로그인을 끊을 방법이 없었음
+        $this->logoutOtherDevices($user);
 
         return ApiResponse::success($this->summary($user->fresh()), $wasSet ? '비밀번호를 변경했어요.' : '이메일 로그인을 설정했어요.');
     }
@@ -242,6 +257,18 @@ class LoginLinkController extends Controller
             return ApiResponse::success(\App\Services\Reauth::info($user), '인증번호를 보냈어요.');
         }
         return ApiResponse::success(\App\Services\Reauth::info($user), '본인 확인 방법을 알려드려요.');
+    }
+
+    /**
+     * ★ 보안 점검(AUTHN-3) 지금 이 기기(토큰)만 남기고 이 계정의 다른 로그인 토큰을 모두 지움.
+     *   토큰이 아닌 로그인(세션 쿠키 → TransientToken)이면 남길 토큰이 없으므로 전부 지움.
+     */
+    private function logoutOtherDevices(User $user): void
+    {
+        $current = $user->currentAccessToken();
+        $user->tokens()
+            ->when($current instanceof PersonalAccessToken, fn($q) => $q->where('id', '!=', $current->getKey()))
+            ->delete();
     }
 
     private function needsEmail(User $user): bool

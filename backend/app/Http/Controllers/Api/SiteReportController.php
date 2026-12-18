@@ -173,6 +173,10 @@ class SiteReportController extends Controller implements HasMiddleware
         $limit = \App\Services\PlanService::limit($user, 'reports_per_month', 'report_unlimited');
         $used = SiteReport::withTrashed()->where('user_id', $user->id)->where('created_at', '>=', now()->startOfMonth())->count();
 
+        // ★ 현장 고객(고객명·연락처 자유 입력) — 보고서 입력칸 미리 채우기용. 고객 연락처라서 보고서를 만들 수 있는 사람에게만
+        //   (팀을 나간 사람·다른 팀 현장이 붙은 일정 등 보기만 하는 사람은 null — store()의 contributeDenied와 같은 기준)
+        $canContribute = $schedule->canContributeBy($user) && (!$site || $site->canContributeBy($user, $schedule));
+
         return [
             'has_site'     => (bool) ($schedule->site_id || $schedule->address),
             'site_name'    => $site ? ($site->apt_name ?: $site->address) : ($schedule->title ?: $schedule->address),
@@ -183,6 +187,8 @@ class SiteReportController extends Controller implements HasMiddleware
             'photo_counts' => $counts + ['total' => array_sum($counts)],
             // 무료 한도(null이면 무제한 — 출시 기념 무료·프로)
             'usage'        => ['used' => $used, 'limit' => $limit],
+            // 필드만 추가(예전 앱은 무시)
+            'customer'     => $canContribute ? ($site?->customer ?: null) : null,
         ];
     }
 

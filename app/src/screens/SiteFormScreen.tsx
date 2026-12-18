@@ -23,6 +23,8 @@ import { createSite, updateSite, getSitePhotos, uploadSitePhoto, deleteSitePhoto
 import { getMyTeams } from '../api/teamApi';
 import { SERVER_BASE_URL } from '../api/axiosInstance';
 import type { Site, Team, SiteFile as SitePhoto } from '../types/api';
+import { siteDisplayStatus } from '../utils/siteStatus';
+import { useDiscardConfirm } from '../utils/useDiscardConfirm';
 import { colors, radius, spacing } from '../theme/designTokens';
 
 function parseDongHo(input: string): { dong: string | null; ho: string | null } {
@@ -67,7 +69,9 @@ export default function SiteFormScreen() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamId, setTeamId] = useState<number | null>(editing?.team_id ?? null);
   const [teamPickerVisible, setTeamPickerVisible] = useState(false);
-  const [status, setStatus] = useState<'scheduled' | 'in_progress' | 'done'>(editing?.status ?? 'scheduled');
+  // ★ v18.76 — 상세 화면 칩과 같게 날짜로 계산한 상태로 시작. 사용자가 바꿨을 때만 저장(안 바꾸면 계속 날짜로 계산)
+  const initialStatus = editing ? siteDisplayStatus(editing) : 'scheduled';
+  const [status, setStatus] = useState<'scheduled' | 'in_progress' | 'done'>(initialStatus);
   const [customer, setCustomer] = useState(editing?.customer ?? '');
   const [memo, setMemo] = useState(editing?.memo ?? '');
   const [saving, setSaving] = useState(false);
@@ -80,6 +84,21 @@ export default function SiteFormScreen() {
   const [uploading, setUploading] = useState<{ category: SitePhotoCategory; current: number; total: number } | null>(null);
   const [submitProgress, setSubmitProgress] = useState<{ current: number; total: number } | null>(null);
   const busyRef = useRef(false);
+
+  // ★ v18.76 — 입력한 내용이 있으면 나갈 때 확인(수정 화면 사진은 바로 올라가므로 등록 화면에 담아 둔 사진 수만 봄)
+  const allowLeave = useDiscardConfirm({
+    aptName,
+    address,
+    detailAddr,
+    startDate: startDate ? dayjs(startDate).format('YYYY-MM-DD') : null,
+    endDate: endDate ? dayjs(endDate).format('YYYY-MM-DD') : null,
+    teamId,
+    status,
+    customer,
+    memo,
+    queuedBefore: queuedBefore.length,
+    queuedAfter: queuedAfter.length,
+  });
 
   // ★ v18.44 — 팀 현장은 그 팀의 팀장만 등록할 수 있어 내가 팀장인 팀만 고를 수 있게
   const [memberOnly, setMemberOnly] = useState(false);
@@ -178,10 +197,12 @@ export default function SiteFormScreen() {
         team_id: teamId,
         // 팀을 고르지 않으면 개인 현장 (안 보내면 서버가 활성 팀 현장으로 저장함)
         is_personal: teamId === null,
-        status,
+        // ★ v18.76 — 상태는 직접 바꿨을 때만 보냄(날짜로 계산한 값이 저장돼 굳지 않게)
+        ...(status !== initialStatus ? { status } : {}),
       };
       if (isEdit) {
         await updateSite(editing!.id, payload);
+        allowLeave();
         navigation.goBack();
       } else {
         const created = await createSite(payload);
@@ -199,6 +220,7 @@ export default function SiteFormScreen() {
             (current, total) => setSubmitProgress({ current, total }),
           );
         }
+        allowLeave();
         navigation.replace('SiteDetail', { siteId: created.id });
         const summary = result && uploadSummary(result);
         if (summary) Alert.alert(summary.title, `현장은 등록했어요.\n${summary.message}`);
@@ -291,13 +313,28 @@ export default function SiteFormScreen() {
           <View style={[styles.field, { flex: 1 }]}>
             <Text style={styles.label}>시작일</Text>
             <Pressable style={styles.inputWrap} onPress={() => setDatePickerTarget('start')}>
-              <Text style={startDate ? styles.addressText : styles.addressPlaceholder}>{startDate ? dayjs(startDate).format('YYYY.MM.DD') : '날짜 선택'}</Text>
+              <View style={styles.dateRow}>
+                <Text style={startDate ? styles.addressText : styles.addressPlaceholder}>{startDate ? dayjs(startDate).format('YYYY.MM.DD') : '날짜 선택'}</Text>
+                {/* ★ v18.76 — 고른 날짜를 지워 비워 둘 수 있게 */}
+                {startDate && (
+                  <Pressable onPress={() => setStartDate(null)} hitSlop={10} accessibilityLabel="시작일 지우기">
+                    <Icon name="close-circle" size={18} color={colors.muted} />
+                  </Pressable>
+                )}
+              </View>
             </Pressable>
           </View>
           <View style={[styles.field, { flex: 1 }]}>
             <Text style={styles.label}>종료일</Text>
             <Pressable style={styles.inputWrap} onPress={() => setDatePickerTarget('end')}>
-              <Text style={endDate ? styles.addressText : styles.addressPlaceholder}>{endDate ? dayjs(endDate).format('YYYY.MM.DD') : '날짜 선택'}</Text>
+              <View style={styles.dateRow}>
+                <Text style={endDate ? styles.addressText : styles.addressPlaceholder}>{endDate ? dayjs(endDate).format('YYYY.MM.DD') : '날짜 선택'}</Text>
+                {endDate && (
+                  <Pressable onPress={() => setEndDate(null)} hitSlop={10} accessibilityLabel="종료일 지우기">
+                    <Icon name="close-circle" size={18} color={colors.muted} />
+                  </Pressable>
+                )}
+              </View>
             </Pressable>
           </View>
         </View>
@@ -307,9 +344,12 @@ export default function SiteFormScreen() {
             mode="date"
             display="default"
             locale="ko-KR"
-            onChange={(_e, d) => {
+            onChange={(e, d) => {
               setDatePickerTarget(Platform.OS === 'ios' ? datePickerTarget : null);
-              if (!d) return;
+              // ★ v18.76 — 안드로이드는 취소·뒤로가기로 닫아도 onChange(dismissed, 원래 값=오늘)를 불러
+              //   빈 칸에 오늘 날짜가 들어가던 것. 안드로이드는 날짜를 '고른' 경우에만 넣음
+              //   (iOS는 달력을 닫을 때 보이던 날짜로 확정 — 오늘을 그대로 누르면 dismissed로만 옴)
+              if (!d || (Platform.OS === 'android' && e.type !== 'set')) return;
               if (datePickerTarget === 'start') setStartDate(d);
               else setEndDate(d);
             }}
@@ -427,6 +467,7 @@ const styles = StyleSheet.create({
   addressPlaceholder: { fontSize: 14, color: colors.muted },
 
   rowTwo: { flexDirection: 'row', gap: 10 },
+  dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 4 },
 
   tabRow: { flexDirection: 'row', gap: 4, padding: 4, backgroundColor: '#EEF5FD', borderRadius: 12 },
   tabBtn: { flex: 1, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },

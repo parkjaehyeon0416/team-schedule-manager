@@ -1,0 +1,119 @@
+# (k2) ★ 진단용 — 아이폰 화면 왼쪽 끝 밀기(뒤로가기 제스처)가 점검 도구에서 잡히는지 + 작성 중일 때 무슨 일이 생기는지.
+#   A) 빈 현장 등록에서 밀기(500ms) → 홈으로 가면 "밀기가 제스처로 잡힘"
+#   B) 빈 현장 등록에서 천천히 밀기(1200ms, 0%→90%)
+#   C) 현장명 입력 뒤 천천히 밀기 → 확인 창이 뜨는지 / 화면이 그대로인지
+#   단정(assert) 없이 상황별로 이름이 다른 캡처만 남김(결과 브랜치 screenshots/k2_*)
+appId: com.workmatekr.app
+name: k2_swipe_diag
+---
+- runFlow: common/ensure-home.yaml
+
+# ── A ──
+- tapOn: ".*tab, 3 of 5"
+- extendedWaitUntil:
+    visible: "무엇을 등록할까요?"
+    timeout: 10000
+- tapOn: "현장 등록.*"
+- extendedWaitUntil:
+    visible: "현장명을 입력하세요"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    start: "1%, 50%"
+    end: "85%, 50%"
+    duration: 500
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      visible: "현장명을 입력하세요"
+    commands:
+      - takeScreenshot: k2_A_clean_swipe_STAYED_on_form
+      - tapOn: "←"
+- runFlow:
+    when:
+      visible: "팀관리"
+    commands:
+      - takeScreenshot: k2_A_clean_swipe_WENT_home
+- extendedWaitUntil:
+    visible: "팀관리"
+    timeout: 15000
+
+# ── B ──
+- tapOn: ".*tab, 3 of 5"
+- extendedWaitUntil:
+    visible: "무엇을 등록할까요?"
+    timeout: 10000
+- tapOn: "현장 등록.*"
+- extendedWaitUntil:
+    visible: "현장명을 입력하세요"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    start: "0%, 60%"
+    end: "90%, 60%"
+    duration: 1200
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      visible: "현장명을 입력하세요"
+    commands:
+      - takeScreenshot: k2_B_clean_slow_swipe_STAYED_on_form
+      - tapOn: "←"
+- runFlow:
+    when:
+      visible: "팀관리"
+    commands:
+      - takeScreenshot: k2_B_clean_slow_swipe_WENT_home
+- extendedWaitUntil:
+    visible: "팀관리"
+    timeout: 15000
+
+# ── C ──
+- tapOn: ".*tab, 3 of 5"
+- extendedWaitUntil:
+    visible: "무엇을 등록할까요?"
+    timeout: 10000
+- tapOn: "현장 등록.*"
+- extendedWaitUntil:
+    visible: "현장명을 입력하세요"
+    timeout: 20000
+- tapOn: "현장명을 입력하세요"
+- runFlow: common/system-dialogs.yaml
+- inputText: "E2E diag"
+- pressKey: Enter
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    start: "0%, 60%"
+    end: "90%, 60%"
+    duration: 1200
+- extendedWaitUntil:
+    visible: "작성을 그만둘까요?"
+    timeout: 6000
+    optional: true
+- runFlow:
+    when:
+      visible: "작성을 그만둘까요?"
+    commands:
+      - takeScreenshot: k2_C_dirty_swipe_ALERT_shown
+      - tapOn: "나가기"
+- runFlow:
+    when:
+      visible: "E2E diag"
+    commands:
+      - takeScreenshot: k2_C_dirty_swipe_STAYED_no_alert
+      - tapOn: "←"
+      - extendedWaitUntil:
+          visible: "작성을 그만둘까요?"
+          timeout: 10000
+      - tapOn: "나가기"
+- runFlow:
+    when:
+      visible: "팀관리"
+    commands:
+      - takeScreenshot: k2_C_end_home

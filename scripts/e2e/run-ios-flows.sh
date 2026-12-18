@@ -184,6 +184,15 @@ if [ -f "$FLOWS/VIDEO_MODE" ]; then
   exit 0
 fi
 
+# ★ v18.78 — 진단용: .maestro/ios-e2e/ONLY 파일이 있으면 거기 적힌 흐름만(한 줄에 하나) 돌리고 끝
+if [ -f "$FLOWS/ONLY" ]; then
+  while IFS= read -r f || [ -n "$f" ]; do
+    f="${f%$(printf "\r")}"
+    [ -n "$f" ] && run_flow "$f"
+  done < "$FLOWS/ONLY"
+  exit 0
+fi
+
 # 기본: 최소 1.0.0 · 최신 1.1.1(= 앱 버전, ★ v18.78) → 업데이트 안내 없음
 run_flow e_signup_phone_verify
 run_flow b_login_tabs_profile_appinfo

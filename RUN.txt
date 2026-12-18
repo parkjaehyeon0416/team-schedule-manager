@@ -1,0 +1,6 @@
+0f4616204484f11f494cce019eb04b281027b4e9 success Fri Dec 18 06:59:28 UTC 2026
+job=success run=https://github.com/parkjaehyeon0416/team-schedule-manager/actions/runs/50242811990
+k2_swipe_diag PASS (exit 0)
+size= 13M files=      36 full
+removed (>40MB):
+./flows/k2_swipe_diag/out/2026-12-18_065513/k2_swipe_diag/logs/device-simulator.log

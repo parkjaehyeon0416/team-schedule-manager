@@ -1,0 +1,94 @@
+Running on iPhone 17 Pro - iOS 26.2 - AD54B4A4-1DA5-4A6E-9046-C4506DFA7559
+ > Flow k2_swipe_diag
+Run common/ensure-home.yaml...
+  Run launch.yaml...
+    Launch app "com.workmatekr.app"... COMPLETED
+    Assert that "아이디 찾기|팀관리|새 버전이 나왔어요|업데이트가 필요해요" is visible... COMPLETED
+  Run launch.yaml... COMPLETED
+  Run dismiss-optional-update.yaml when "새 버전이 나왔어요" is visible...
+  Run dismiss-optional-update.yaml when "새 버전이 나왔어요" is visible... SKIPPED
+  Run login-leader.yaml when "아이디 찾기" is visible...
+    Assert that "아이디 찾기" is visible... COMPLETED
+    Tap on "이메일"... COMPLETED
+    Run flow when "Continue" is visible...
+    Run flow when "Continue" is visible... SKIPPED
+    Input text ***REDACTED***
+    Press Enter key... COMPLETED
+    Input text ***REDACTED***
+    Press Enter key... COMPLETED
+    Assert that "팀관리|Allow" is visible... COMPLETED
+    Run system-dialogs.yaml...
+      Run flow when "Allow" is visible...
+      Run flow when "Allow" is visible... SKIPPED
+      Run flow when "Continue" is visible...
+      Run flow when "Continue" is visible... SKIPPED
+    Run system-dialogs.yaml... COMPLETED
+    Assert that "팀관리" is visible... COMPLETED
+  Run login-leader.yaml when "아이디 찾기" is visible... COMPLETED
+  Run system-dialogs.yaml...
+    Run flow when "Allow" is visible...
+    Run flow when "Allow" is visible... SKIPPED
+    Run flow when "Continue" is visible...
+    Run flow when "Continue" is visible... SKIPPED
+  Run system-dialogs.yaml... COMPLETED
+  Assert that "팀관리" is visible... COMPLETED
+  Assert that (Optional) "이번 달 수입.*" is visible... COMPLETED
+Run common/ensure-home.yaml... COMPLETED
+Tap on ".*tab, 3 of 5"... COMPLETED
+Assert that "무엇을 등록할까요?" is visible... COMPLETED
+Tap on "현장 등록.*"... COMPLETED
+Assert that "현장명을 입력하세요" is visible... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Swipe from (1%, 50%) to (85%, 50%) in 500 ms... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Run flow when "현장명을 입력하세요" is visible...
+  Take screenshot k2_A_clean_swipe_STAYED_on_form... COMPLETED
+  Tap on "←"... COMPLETED
+Run flow when "현장명을 입력하세요" is visible... COMPLETED
+Run flow when "팀관리" is visible...
+  Take screenshot k2_A_clean_swipe_WENT_home... COMPLETED
+Run flow when "팀관리" is visible... COMPLETED
+Assert that "팀관리" is visible... COMPLETED
+Tap on ".*tab, 3 of 5"... COMPLETED
+Assert that "무엇을 등록할까요?" is visible... COMPLETED
+Tap on "현장 등록.*"... COMPLETED
+Assert that "현장명을 입력하세요" is visible... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Swipe from (0%, 60%) to (90%, 60%) in 1200 ms... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Run flow when "현장명을 입력하세요" is visible...
+  Take screenshot k2_B_clean_slow_swipe_STAYED_on_form... COMPLETED
+  Tap on "←"... COMPLETED
+Run flow when "현장명을 입력하세요" is visible... COMPLETED
+Run flow when "팀관리" is visible...
+  Take screenshot k2_B_clean_slow_swipe_WENT_home... COMPLETED
+Run flow when "팀관리" is visible... COMPLETED
+Assert that "팀관리" is visible... COMPLETED
+Tap on ".*tab, 3 of 5"... COMPLETED
+Assert that "무엇을 등록할까요?" is visible... COMPLETED
+Tap on "현장 등록.*"... COMPLETED
+Assert that "현장명을 입력하세요" is visible... COMPLETED
+Tap on "현장명을 입력하세요"... COMPLETED
+Run common/system-dialogs.yaml...
+  Run flow when "Allow" is visible...
+  Run flow when "Allow" is visible... SKIPPED
+  Run flow when "Continue" is visible...
+  Run flow when "Continue" is visible... SKIPPED
+Run common/system-dialogs.yaml... COMPLETED
+Input text ***REDACTED***
+Press Enter key... COMPLETED
+Hide Keyboard... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Swipe from (0%, 60%) to (90%, 60%) in 1200 ms... COMPLETED
+Assert that (Optional) "작성을 그만둘까요?" is visible... WARNED
+Run flow when "작성을 그만둘까요?" is visible...
+Run flow when "작성을 그만둘까요?" is visible... SKIPPED
+Run flow when "E2E diag" is visible...
+  Take screenshot k2_C_dirty_swipe_STAYED_no_alert... COMPLETED
+  Tap on "←"... COMPLETED
+  Assert that "작성을 그만둘까요?" is visible... COMPLETED
+  Tap on "나가기"... COMPLETED
+Run flow when "E2E diag" is visible... COMPLETED
+Run flow when "팀관리" is visible...
+  Take screenshot k2_C_end_home... COMPLETED
+Run flow when "팀관리" is visible... COMPLETED
